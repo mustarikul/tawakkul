@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
 import { formatDurationHMS, formatNumber, formatTime } from '../lib/prayerEngine';
 import type { CurrentWaqtInfo, LanguageId } from '../lib/types';
@@ -136,13 +136,13 @@ export function CelestialSunArcDial({
 
   const ringCx = 128;
   const ringCy = 128;
-  const ringR = 104;
+  const ringR = 101;
   const gapDeg = 9; // Explicit M3 track gap at both ends
   const activeEndDeg = pct * 360;
 
-  // Taper amplitude gently near 0% and 100% per M3 Expressive spec
+  // Expressive M3 wave amplitude tapering cleanly to 0 at 0%/100%
   const ampScale = Math.min(1, pct * 6, (1 - pct) * 6);
-  const amplitude = 3.6 * ampScale;
+  const amplitude = 6.2 * ampScale;
 
   const wavyActivePath = buildCircularWavyPath(
     ringCx,
@@ -151,7 +151,7 @@ export function CelestialSunArcDial({
     0,
     Math.max(10, activeEndDeg),
     amplitude,
-    7, // Spacious, calm M3 wavelength
+    9, // Rich, expressive yet spacious M3 wave rhythm
     phaseRad
   );
 
@@ -349,52 +349,117 @@ export function CelestialSunArcDial({
 
 /**
  * Strict Material 3 Expressive Linear Wavy Progress Indicator:
- * - Spacious 120px SVG wavelength (40dp equivalent)
- * - Uniform 5px stroke + 5px inactive track + explicit 8px gap
- * - 4px stop indicator dot at right end
- * - Gentle 10s calm translation drift
+ * - Draws an exact pixel-space sine wave with NO edge clipping so BOTH start
+ *   and end caps are crisp, true semicircular rounded strokes.
+ * - Calm scrolling phase drift matching the hero circular dial.
+ * - Explicit M3 gap between active wavy arc and flat inactive track + stop dot.
  */
 export function WavyLinearBar({
   progress,
-  height = 18,
+  height = 22,
   color = 'var(--m3-primary)',
 }: {
   progress: number;
   height?: number;
   color?: string;
 }) {
-  const pct = Math.max(5, Math.min(98, progress * 100));
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(260);
+  const [phaseRad, setPhaseRad] = useState(0);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => setWidth(Math.max(80, Math.round(el.clientWidth)));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (mq?.matches) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setPhaseRad((p) => (p + dt * 0.85) % (Math.PI * 2));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const strokeW = 5;
+  const pad = strokeW / 2;
+  const midY = height / 2;
+  const maxAmp = Math.max(2.5, (height - strokeW - 3) / 2);
+  const clampedPct = Math.max(0.06, Math.min(0.96, progress));
+  const wavelength = 48; // Spacious, clearly wavy M3 Expressive rhythm
+  const gapPx = 10;
+
+  const activeEndX = Math.max(pad + 10, clampedPct * width - pad);
+  const trackStartX = Math.min(width - pad, activeEndX + gapPx);
+  const trackEndX = width - pad;
+
+  const wavePath = useMemo(() => {
+    const span = Math.max(1, activeEndX - pad);
+    const steps = Math.max(24, Math.round(span / 2.2));
+    const ampScale = Math.min(1, clampedPct * 5, (1 - clampedPct) * 6);
+    const amp = maxAmp * ampScale;
+    const pts: string[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps;
+      const x = pad + f * span;
+      // Gently taper at the very beginning & end so rounded caps align smoothly
+      const edgeTaper = Math.min(1, (x - pad) / 10, (activeEndX - x) / 10);
+      const y = midY + Math.sin((x / wavelength) * Math.PI * 2 - phaseRad) * amp * Math.max(0, edgeTaper);
+      pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
+    }
+    return pts.join(' ');
+  }, [activeEndX, pad, midY, maxAmp, clampedPct, wavelength, phaseRad]);
+
   return (
-    <div className="relative w-full overflow-hidden" style={{ height }}>
-      {/* Inactive flat track separated by explicit M3 gap */}
-      <div
-        className="absolute right-1.5 top-1/2 h-[5px] -translate-y-1/2 rounded-full"
-        style={{
-          left: `calc(${pct}% + 8px)`,
-          backgroundColor: 'color-mix(in srgb, currentColor 20%, transparent)',
-        }}
-      />
-      {/* End stop indicator dot */}
-      <div
-        className="absolute right-0 top-1/2 h-[5px] w-[5px] -translate-y-1/2 rounded-full"
-        style={{ backgroundColor: color }}
-      />
-      {/* Active wavy line with spacious 120px period */}
-      <div className="absolute left-0 top-0 bottom-0 overflow-hidden" style={{ width: `${pct}%` }}>
-        <svg
-          className="h-full w-[calc(100%+120px)] m3-wave-flow"
-          viewBox="0 0 720 20"
-          preserveAspectRatio="none"
-        >
-          <path
-            d="M0 10 Q 30 3, 60 10 T 120 10 T 180 10 T 240 10 T 300 10 T 360 10 T 420 10 T 480 10 T 540 10 T 600 10 T 660 10 T 720 10"
-            fill="none"
-            stroke={color}
-            strokeWidth="4.8"
+    <div ref={containerRef} className="relative w-full" style={{ height }}>
+      <svg
+        width="100%"
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className="block overflow-visible"
+        role="progressbar"
+        aria-valuenow={Math.round(progress * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        {/* Flat inactive track with true rounded ends */}
+        {trackEndX - trackStartX > 4 ? (
+          <line
+            x1={trackStartX}
+            y1={midY}
+            x2={Math.max(trackStartX, trackEndX - 9)}
+            y2={midY}
+            stroke="currentColor"
+            strokeOpacity="0.18"
+            strokeWidth={strokeW}
             strokeLinecap="round"
           />
-        </svg>
-      </div>
+        ) : null}
+
+        {/* End stop indicator dot */}
+        <circle cx={trackEndX} cy={midY} r={2.5} fill={color} />
+
+        {/* Active wavy line with true semicircular rounded caps at BOTH ends */}
+        <path
+          d={wavePath}
+          fill="none"
+          stroke={color}
+          strokeWidth={strokeW}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </div>
   );
 }

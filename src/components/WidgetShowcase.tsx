@@ -196,67 +196,191 @@ export function WidgetShowcase({
           <span className="font-mono-num text-[11px] m3-text-muted">Pixel 8a · Live Sync</span>
         </div>
 
-        {/* 1. COMPACT GENIUS WAQT TRACKER (4x1 Bead Rail + Instant Mark) */}
+        {/* 1. Expressive Material 3 Quick Waqt Tracker (4x2) */}
         <article className="space-y-2">
           <p className="text-[11px] font-bold m3-text-muted px-1">
-            Quick Waqt Tracker (Compact 4×1)
+            {t.widgets.quickTracker}
           </p>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-full p-2.5 pl-4 m3-tonal-highest shadow-sm">
-            {/* 5 Sculptural Bead Tokens (tap any prayer to target it!) */}
-            <div className="flex items-center gap-1.5">
-              {WAQT_ORDER.map((w) => {
+          <div className="rounded-[34px] p-4 sm:p-5 m3-tonal-highest space-y-3.5">
+            {/* Header row: Selected Waqt + Daily Completion Fraction */}
+            <div className="flex items-center justify-between gap-3 px-0.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center font-display text-sm font-extrabold"
+                  style={{
+                    borderRadius:
+                      selectedWaqtStatus === 'in_time'
+                        ? '999px'
+                        : selectedWaqtStatus === 'qaza'
+                          ? '12px'
+                          : selectedWaqtStatus === 'missed'
+                            ? '8px'
+                            : '999px',
+                    backgroundColor: selectedWaqtStatus
+                      ? statusBadgeStyle(selectedWaqtStatus).bg
+                      : 'var(--m3-primary-container)',
+                    color: selectedWaqtStatus
+                      ? statusBadgeStyle(selectedWaqtStatus).fg
+                      : 'var(--m3-on-primary-container)',
+                  }}
+                >
+                  {selectedWaqtStatus === 'in_time' ? (
+                    <Check className="h-4.5 w-4.5 stroke-[2.8]" />
+                  ) : selectedWaqtStatus === 'qaza' ? (
+                    <Clock3 className="h-4.5 w-4.5 stroke-[2.6]" />
+                  ) : selectedWaqtStatus === 'missed' ? (
+                    <X className="h-4.5 w-4.5 stroke-[2.8]" />
+                  ) : (
+                    t.waqts[widgetSelectedWaqt].slice(0, 1)
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-base font-extrabold leading-tight truncate">
+                    {t.waqts[widgetSelectedWaqt]}
+                  </p>
+                  <p className="font-mono-num text-[11px] font-semibold m3-text-muted truncate">
+                    {formatTime(waqtTimes[widgetSelectedWaqt], lang)} ·{' '}
+                    {selectedWaqtStatus ? t.statuses[selectedWaqtStatus] : t.statuses.unmarked}
+                  </p>
+                </div>
+              </div>
+
+              <div
+                className="inline-flex h-8 shrink-0 items-center rounded-full px-3 font-mono-num text-xs font-extrabold"
+                style={{
+                  backgroundColor: 'var(--m3-surface)',
+                  color: 'var(--m3-on-surface)',
+                }}
+              >
+                {formatNumber(
+                  WAQT_ORDER.filter((w) => {
+                    const e = getEff(w);
+                    return e === 'in_time' || e === 'qaza';
+                  }).length,
+                  lang
+                )}
+                /{formatNumber(5, lang)}
+              </div>
+            </div>
+
+            {/* 5 Connected Expressive Waqt Selector Tiles */}
+            <div className="grid grid-cols-5 gap-1.5">
+              {WAQT_ORDER.map((w, idx) => {
                 const eff = getEff(w);
                 const bs = statusBadgeStyle(eff);
                 const isSelected = w === widgetSelectedWaqt;
-                const isCurrent = w === current.activeWaqt;
+                const isFirst = idx === 0;
+                const isLast = idx === WAQT_ORDER.length - 1;
+                const outerLeft = isFirst ? 22 : 10;
+                const outerRight = isLast ? 22 : 10;
                 return (
                   <motion.button
                     key={w}
                     type="button"
-                    whileTap={{ scale: 0.88 }}
+                    whileTap={{ scale: 0.93 }}
+                    animate={{
+                      borderTopLeftRadius: isSelected ? 18 : outerLeft,
+                      borderBottomLeftRadius: isSelected ? 18 : outerLeft,
+                      borderTopRightRadius: isSelected ? 18 : outerRight,
+                      borderBottomRightRadius: isSelected ? 18 : outerRight,
+                    }}
+                    transition={M3_SPATIAL_SPRING}
                     onClick={() => setWidgetSelectedWaqt(w)}
-                    title={`${t.waqts[w]} · ${eff ? t.statuses[eff] : t.statuses.unmarked}`}
-                    className="relative flex h-10 w-10 items-center justify-center font-display text-xs font-extrabold cursor-pointer transition-transform"
+                    className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 cursor-pointer"
                     style={{
-                      borderRadius:
-                        eff === 'in_time' ? '999px' : eff === 'qaza' ? '13px' : eff === 'missed' ? '8px' : '999px',
-                      backgroundColor: eff ? bs.bg : isCurrent ? 'var(--m3-primary-container)' : 'var(--m3-surface)',
-                      color: eff ? bs.fg : isCurrent ? 'var(--m3-on-primary-container)' : 'var(--m3-on-surface)',
-                      boxShadow: isSelected ? '0 0 0 2.5px var(--m3-on-surface)' : 'none',
+                      backgroundColor: isSelected
+                        ? 'var(--m3-primary-container)'
+                        : 'var(--m3-surface-container-low)',
+                      color: isSelected
+                        ? 'var(--m3-on-primary-container)'
+                        : 'var(--m3-on-surface)',
                     }}
                   >
-                    {t.waqts[w].slice(0, 1)}
+                    <span className="font-display text-[11px] font-bold leading-none truncate max-w-full">
+                      {t.waqts[w].slice(0, 3)}
+                    </span>
+                    <span
+                      className="flex h-6 w-6 items-center justify-center text-[10px] font-extrabold transition-all"
+                      style={{
+                        borderRadius:
+                          eff === 'in_time' ? '999px' : eff === 'qaza' ? '8px' : eff === 'missed' ? '5px' : '999px',
+                        backgroundColor: eff ? bs.bg : 'var(--m3-surface-container-highest)',
+                        color: eff ? bs.fg : 'var(--m3-on-surface-variant)',
+                      }}
+                    >
+                      {eff === 'in_time' ? (
+                        <Check className="h-3.5 w-3.5 stroke-[3]" />
+                      ) : eff === 'qaza' ? (
+                        <Clock3 className="h-3 w-3 stroke-[2.8]" />
+                      ) : eff === 'missed' ? (
+                        <X className="h-3.5 w-3.5 stroke-[3]" />
+                      ) : (
+                        <span className="h-1.5 w-1.5 rounded-full bg-current opacity-50" />
+                      )}
+                    </span>
                   </motion.button>
                 );
               })}
             </div>
 
-            {/* Right: Instant 3-Icon Action Cluster (Green Check / Yellow Q / Red Cross) */}
-            <div className="flex items-center gap-1.5 rounded-full p-1 m3-tonal-low">
-              <span className="hidden sm:inline text-[11px] font-bold pl-2.5 pr-1">
-                {t.waqts[widgetSelectedWaqt]}
-              </span>
+            {/* Material 3 Expressive Connected Morphing Action Group */}
+            <div className="flex items-center gap-1.5">
               {([
-                { id: 'in_time' as const, icon: Check, bg: 'var(--status-in-time)', fg: 'var(--status-in-time-fg)' },
-                { id: 'qaza' as const, icon: Clock3, bg: 'var(--status-qaza)', fg: 'var(--status-qaza-fg)' },
-                { id: 'missed' as const, icon: X, bg: 'var(--status-missed)', fg: 'var(--status-missed-fg)' },
-              ]).map((act) => {
+                {
+                  id: 'in_time' as const,
+                  label: t.statuses.in_time,
+                  icon: Check,
+                  solidBg: 'var(--status-in-time)',
+                  solidFg: 'var(--status-in-time-fg)',
+                  softBg: 'var(--status-in-time-container)',
+                  softFg: 'var(--status-in-time-on-container)',
+                },
+                {
+                  id: 'qaza' as const,
+                  label: t.statuses.qaza,
+                  icon: Clock3,
+                  solidBg: 'var(--status-qaza)',
+                  solidFg: 'var(--status-qaza-fg)',
+                  softBg: 'var(--status-qaza-container)',
+                  softFg: 'var(--status-qaza-on-container)',
+                },
+                {
+                  id: 'missed' as const,
+                  label: t.statuses.missed,
+                  icon: X,
+                  solidBg: 'var(--status-missed)',
+                  solidFg: 'var(--status-missed-fg)',
+                  softBg: 'var(--status-missed-container)',
+                  softFg: 'var(--status-missed-on-container)',
+                },
+              ]).map((act, idx) => {
                 const Icon = act.icon;
                 const active = selectedWaqtStatus === act.id;
+                const isFirst = idx === 0;
+                const isLast = idx === 2;
                 return (
                   <motion.button
                     key={act.id}
                     type="button"
-                    whileTap={{ scale: 0.85 }}
+                    layout
+                    whileTap={{ scale: 0.94 }}
+                    animate={{
+                      flex: active ? 1.4 : 1,
+                      borderTopLeftRadius: active ? 999 : isFirst ? 20 : 8,
+                      borderBottomLeftRadius: active ? 999 : isFirst ? 20 : 8,
+                      borderTopRightRadius: active ? 999 : isLast ? 20 : 8,
+                      borderBottomRightRadius: active ? 999 : isLast ? 20 : 8,
+                    }}
+                    transition={M3_SPATIAL_SPRING}
                     onClick={() => onSetStatus(schedule.dateKey, widgetSelectedWaqt, act.id)}
-                    aria-label={`Mark ${t.waqts[widgetSelectedWaqt]} as ${t.statuses[act.id]}`}
-                    className="flex h-9 w-9 items-center justify-center rounded-full cursor-pointer"
+                    className="flex h-11 items-center justify-center gap-1.5 px-2.5 text-xs font-extrabold cursor-pointer whitespace-nowrap"
                     style={{
-                      backgroundColor: active ? act.bg : 'transparent',
-                      color: active ? act.fg : act.bg,
+                      backgroundColor: active ? act.solidBg : act.softBg,
+                      color: active ? act.solidFg : act.softFg,
                     }}
                   >
-                    <Icon className="h-4 w-4 stroke-[2.8]" />
+                    <Icon className="h-4 w-4 shrink-0 stroke-[2.7]" />
+                    <span className="truncate">{act.label}</span>
                   </motion.button>
                 );
               })}
@@ -286,7 +410,7 @@ export function WidgetShowcase({
               {formatDurationHMS(current.remainingMs, lang)}
             </p>
 
-            <WavyLinearBar progress={current.progress} height={18} />
+            <WavyLinearBar progress={current.progress} height={22} />
 
             <div className="flex items-center justify-between text-[11px] font-bold opacity-80">
               <span>{t.extras.sunrise} {formatTime(schedule.sunrise, lang)}</span>

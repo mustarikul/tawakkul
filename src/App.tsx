@@ -350,24 +350,27 @@ export default function App() {
                     </AnimatePresence>
                   </div>
 
-                  {/* Clean Expressive Floating Pill Toolbar Navigation (no redundant + button!) */}
+                  {/* Compact Icons-Only Expressive Floating Pill Navigation */}
                   <nav
                     aria-label="Phone navigation"
-                    className="absolute bottom-4 left-4 right-4 z-20 flex h-14 items-center justify-between rounded-full px-1.5 shadow-xl"
+                    className="absolute bottom-4 left-1/2 z-20 flex h-12 w-[248px] -translate-x-1/2 items-center justify-between rounded-full p-1 shadow-xl"
                     style={{ backgroundColor: 'var(--m3-surface-container-highest)' }}
                   >
                     {navItems.map((item) => {
                       const Icon = item.icon;
                       const active = tab === item.id;
                       return (
-                        <button
+                        <motion.button
                           key={item.id}
                           type="button"
+                          whileTap={{ scale: 0.9 }}
                           onClick={() => {
                             triggerHaptic(8);
                             setTab(item.id);
                           }}
-                          className="relative flex h-11 flex-1 items-center justify-center gap-1 rounded-full text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                          aria-label={item.label}
+                          title={item.label}
+                          className="relative flex h-10 flex-1 items-center justify-center rounded-full cursor-pointer"
                           style={{
                             color: active
                               ? 'var(--m3-on-primary)'
@@ -382,9 +385,8 @@ export default function App() {
                               style={{ backgroundColor: 'var(--m3-primary)' }}
                             />
                           ) : null}
-                          <Icon className="relative z-10 h-4 w-4 shrink-0" />
-                          {active ? <span className="relative z-10">{item.label}</span> : null}
-                        </button>
+                          <Icon className="relative z-10 h-5 w-5 shrink-0" />
+                        </motion.button>
                       );
                     })}
                   </nav>

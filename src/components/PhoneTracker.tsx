@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Flame } from 'lucide-react';
+import { Check, Clock3, Flame, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
 import {
@@ -219,10 +219,97 @@ export function PhoneTracker({
         <p className="text-[11px] m3-text-muted">{t.tracker.autoMissedNote}</p>
       </div>
 
-      {/* Editable Green / Yellow / Red Matrix */}
+      {/* Today's Expressive Connected Waqt Rail */}
+      <div className="rounded-[28px] p-3.5 m3-tonal-high space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="font-display text-xs font-extrabold">
+            {lang === 'bn' ? 'আজকের ৫ ওয়াক্ত' : "Today's Prayers"}
+          </span>
+          <span className="text-[10px] font-semibold m3-text-muted">
+            {t.tracker.modifyAnytime}
+          </span>
+        </div>
+        <div className="grid grid-cols-5 gap-1.5">
+          {WAQT_ORDER.map((w, idx) => {
+            const exp = log[schedule.dateKey]?.[w];
+            const eff = exp ?? (!isWaqtEnded(w, now, schedule) ? null : 'missed');
+            const isFirst = idx === 0;
+            const isLast = idx === WAQT_ORDER.length - 1;
+            return (
+              <motion.button
+                key={w}
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={() => cycle(schedule.dateKey, w, true)}
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 cursor-pointer"
+                style={{
+                  borderTopLeftRadius: isFirst ? 20 : 10,
+                  borderBottomLeftRadius: isFirst ? 20 : 10,
+                  borderTopRightRadius: isLast ? 20 : 10,
+                  borderBottomRightRadius: isLast ? 20 : 10,
+                  backgroundColor:
+                    eff === 'in_time'
+                      ? 'var(--status-in-time-container)'
+                      : eff === 'qaza'
+                        ? 'var(--status-qaza-container)'
+                        : eff === 'missed'
+                          ? 'var(--status-missed-container)'
+                          : 'var(--m3-surface)',
+                  color:
+                    eff === 'in_time'
+                      ? 'var(--status-in-time-on-container)'
+                      : eff === 'qaza'
+                        ? 'var(--status-qaza-on-container)'
+                        : eff === 'missed'
+                          ? 'var(--status-missed-on-container)'
+                          : 'var(--m3-on-surface)',
+                }}
+              >
+                <span className="font-display text-[10px] font-bold leading-none">
+                  {t.waqts[w].slice(0, 3)}
+                </span>
+                <span
+                  className="flex h-6 w-6 items-center justify-center"
+                  style={{
+                    borderRadius: eff === 'in_time' ? '999px' : eff === 'qaza' ? '8px' : '5px',
+                    backgroundColor:
+                      eff === 'in_time'
+                        ? 'var(--status-in-time)'
+                        : eff === 'qaza'
+                          ? 'var(--status-qaza)'
+                          : eff === 'missed'
+                            ? 'var(--status-missed)'
+                            : 'var(--m3-surface-container-highest)',
+                    color:
+                      eff === 'in_time'
+                        ? 'var(--status-in-time-fg)'
+                        : eff === 'qaza'
+                          ? 'var(--status-qaza-fg)'
+                          : eff === 'missed'
+                            ? 'var(--status-missed-fg)'
+                            : 'var(--m3-on-surface-variant)',
+                  }}
+                >
+                  {eff === 'in_time' ? (
+                    <Check className="h-3.5 w-3.5 stroke-[3]" />
+                  ) : eff === 'qaza' ? (
+                    <Clock3 className="h-3 w-3 stroke-[2.8]" />
+                  ) : eff === 'missed' ? (
+                    <X className="h-3.5 w-3.5 stroke-[3]" />
+                  ) : (
+                    <span className="h-1.5 w-1.5 rounded-full bg-current opacity-50" />
+                  )}
+                </span>
+              </motion.button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Editable Green / Yellow / Red History Matrix */}
       <div className="rounded-[28px] p-3.5 m3-tonal-low space-y-1.5">
-        <div className="grid grid-cols-[54px_repeat(5,1fr)] gap-1 text-[10px] font-bold m3-text-muted text-center pb-1">
-          <span className="text-left pl-1">{lang === 'bn' ? 'দিন' : 'Day'}</span>
+        <div className="grid grid-cols-[54px_repeat(5,1fr)] gap-1.5 text-[10px] font-bold m3-text-muted text-center pb-1">
+          <span className="text-left pl-1.5">{lang === 'bn' ? 'দিন' : 'Day'}</span>
           {WAQT_ORDER.map((w) => (
             <span key={w}>{t.waqts[w].slice(0, 3)}</span>
           ))}
@@ -231,8 +318,16 @@ export function PhoneTracker({
         {[...dayList].reverse().slice(0, days === 7 ? 7 : 14).map(({ key, label, isToday }) => {
           const row = log[key] || {};
           return (
-            <div key={key} className="grid grid-cols-[54px_repeat(5,1fr)] items-center gap-1.5">
-              <span className={`text-[11px] pl-1 ${isToday ? 'font-bold m3-text-primary' : 'm3-text-muted'}`}>
+            <div
+              key={key}
+              className="grid grid-cols-[54px_repeat(5,1fr)] items-center gap-1.5 rounded-2xl px-1 py-1"
+              style={
+                isToday
+                  ? { backgroundColor: 'color-mix(in srgb, var(--m3-primary-container) 55%, transparent)' }
+                  : undefined
+              }
+            >
+              <span className={`font-mono-num text-[11px] pl-1 ${isToday ? 'font-extrabold m3-text-primary' : 'm3-text-muted'}`}>
                 {label}
               </span>
               {WAQT_ORDER.map((w) => {
@@ -245,9 +340,9 @@ export function PhoneTracker({
                     whileTap={{ scale: 0.85 }}
                     onClick={() => cycle(key, w, isToday)}
                     aria-label={`${label} ${t.waqts[w]}`}
-                    className="h-9 w-full flex items-center justify-center text-[11px] font-extrabold cursor-pointer"
+                    className="h-8 w-full flex items-center justify-center cursor-pointer"
                     style={{
-                      borderRadius: eff === 'in_time' ? '999px' : eff === 'qaza' ? '12px' : '7px',
+                      borderRadius: eff === 'in_time' ? '999px' : eff === 'qaza' ? '10px' : '6px',
                       backgroundColor:
                         eff === 'in_time'
                           ? 'var(--status-in-time)'
@@ -266,7 +361,15 @@ export function PhoneTracker({
                               : 'var(--m3-on-surface-variant)',
                     }}
                   >
-                    {eff === 'in_time' ? '✓' : eff === 'qaza' ? 'Q' : eff === 'missed' ? '×' : '·'}
+                    {eff === 'in_time' ? (
+                      <Check className="h-3.5 w-3.5 stroke-[3]" />
+                    ) : eff === 'qaza' ? (
+                      <Clock3 className="h-3 w-3 stroke-[2.8]" />
+                    ) : eff === 'missed' ? (
+                      <X className="h-3.5 w-3.5 stroke-[3]" />
+                    ) : (
+                      <span className="h-1.5 w-1.5 rounded-full bg-current opacity-40" />
+                    )}
                   </motion.button>
                 );
               })}
