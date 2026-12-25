@@ -1,0 +1,6 @@
+{
+  "name": "Tawakkul",
+  "description": "Material 3 Expressive prayer companion for Pixel 8a with live prayer times, prohibited-time burgundy theme, tracker, Qibla finder, Bangla support, widgets, and signed Android APK releases.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">তাওয়াক্কুল</string>
+    <string name="widget_quick_tracker">দ্রুত ওয়াক্ত ট্র্যাকার</string>
+    <string name="widget_countdown">লাইভ ওয়াক্ত কাউন্টডাউন</string>
+    <string name="widget_timetable">দৈনিক নামাজের সময়সূচি</string>
+    <string name="widget_qibla">কিবলা ও তারিখ</string>
+    <string name="channel_reminders">নামাজের ওয়াক্ত রিমাইন্ডার</string>
+</resources>

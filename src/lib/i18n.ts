@@ -1,0 +1,389 @@
+import type { LanguageId, WaqtId } from './types';
+
+export interface TranslationPack {
+  appName: string;
+  nav: {
+    today: string;
+    tracker: string;
+    qibla: string;
+    widgets: string;
+    settings: string;
+  };
+  waqts: Record<WaqtId, string>;
+  extras: {
+    sunrise: string;
+    sunset: string;
+    sahri: string;
+    iftar: string;
+    zawal: string;
+  };
+  statuses: {
+    in_time: string;
+    qaza: string;
+    missed: string;
+    unmarked: string;
+    active: string;
+    upcoming: string;
+  };
+  hero: {
+    timeRemaining: string;
+    endsAt: string;
+    nextWaqt: string;
+    prohibitedTitle: string;
+    prohibitedReasons: {
+      sunrise: string;
+      zawal: string;
+      sunset: string;
+    };
+    markNow: string;
+    waqtProgress: string;
+  };
+  tracker: {
+    title: string;
+    subtitle: string;
+    streak: string;
+    days: string;
+    onTimeRate: string;
+    last7Days: string;
+    last30Days: string;
+    autoMissedNote: string;
+    modifyAnytime: string;
+    totalLogged: string;
+  };
+  qibla: {
+    title: string;
+    subtitle: string;
+    bearing: string;
+    distance: string;
+    aligned: string;
+    turnLeft: string;
+    turnRight: string;
+    enableCompass: string;
+    manualHeading: string;
+    kaabaCoords: string;
+    km: string;
+  };
+  widgets: {
+    title: string;
+    subtitle: string;
+    quickTracker: string;
+    countdownWidget: string;
+    timetableWidget: string;
+    compactQibla: string;
+    adaptiveIcon: string;
+    adaptiveIconNote: string;
+  };
+  settings: {
+    title: string;
+    appearance: string;
+    themeMode: string;
+    system: string;
+    light: string;
+    dark: string;
+    colorSource: string;
+    prayerTimeColor: string;
+    customColor: string;
+    previewBurgundy: string;
+    fontSize: string;
+    small: string;
+    standard: string;
+    large: string;
+    language: string;
+    location: string;
+    autoGps: string;
+    manualLocation: string;
+    detectGps: string;
+    calculation: string;
+    method: string;
+    madhab: string;
+    shafi: string;
+    hanafi: string;
+    reminders: string;
+    enableReminder: string;
+    minutesBefore: string;
+    alertMode: string;
+    sound: string;
+    vibrate: string;
+    silent: string;
+    respectRinger: string;
+    testTakbir: string;
+    updates: string;
+    checkUpdates: string;
+    upToDate: string;
+    updateAvailable: string;
+    githubRepo: string;
+    releasePipeline: string;
+  };
+  days: string[];
+  months: string[];
+  hijriMonths: string[];
+  fab: {
+    quickLog: string;
+    testReminder: string;
+    toggleTheme: string;
+    findQibla: string;
+  };
+}
+
+export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
+  en: {
+    appName: 'Tawakkul',
+    nav: {
+      today: 'Today',
+      tracker: 'Tracker',
+      qibla: 'Qibla',
+      widgets: 'Widgets',
+      settings: 'Settings',
+    },
+    waqts: {
+      fajr: 'Fajr',
+      dhuhr: 'Dhuhr',
+      asr: 'Asr',
+      maghrib: 'Maghrib',
+      isha: 'Isha',
+    },
+    extras: {
+      sunrise: 'Sunrise',
+      sunset: 'Sunset',
+      sahri: 'Sahri Ends',
+      iftar: 'Iftar',
+      zawal: 'Zawal',
+    },
+    statuses: {
+      in_time: 'In Time',
+      qaza: 'Qaza',
+      missed: 'Missed',
+      unmarked: 'Pending',
+      active: 'Now',
+      upcoming: 'Upcoming',
+    },
+    hero: {
+      timeRemaining: 'Remaining in',
+      endsAt: 'Ends',
+      nextWaqt: 'Next',
+      prohibitedTitle: 'Prohibited Prayer Time',
+      prohibitedReasons: {
+        sunrise: 'Sunrise window — refrain from Salah until Ishraq',
+        zawal: 'Solar zenith (Zawal) — wait until Dhuhr begins',
+        sunset: 'Sunset window — refrain from Salah until Maghrib',
+      },
+      markNow: 'Mark prayer',
+      waqtProgress: 'Waqt progress',
+    },
+    tracker: {
+      title: 'Prayer Tracker',
+      subtitle: 'Log In Time, Qaza, or Missed. Unmarked past waqts auto-mark as Missed and remain editable anytime.',
+      streak: 'Current Streak',
+      days: 'days',
+      onTimeRate: 'In-Time Rate',
+      last7Days: '7 Days',
+      last30Days: '30 Days',
+      autoMissedNote: 'Auto-marked missed after waqt ends — tap any cell to update.',
+      modifyAnytime: 'Tap any prayer to change status',
+      totalLogged: 'Logged',
+    },
+    qibla: {
+      title: 'Qibla Finder',
+      subtitle: 'Great-circle bearing to the Sacred Kaaba in Makkah with live heading guidance.',
+      bearing: 'Bearing',
+      distance: 'Distance',
+      aligned: 'Aligned with Qibla',
+      turnLeft: 'Rotate left',
+      turnRight: 'Rotate right',
+      enableCompass: 'Use device compass',
+      manualHeading: 'Manual heading preview',
+      kaabaCoords: '21.4225° N, 39.8262° E',
+      km: 'km',
+    },
+    widgets: {
+      title: 'Home Screen Widgets',
+      subtitle: 'Interactive Pixel 8a widget previews powered by Android AppWidgetProvider and synced to your active theme.',
+      quickTracker: 'Quick Waqt Tracker (4×2)',
+      countdownWidget: 'Live Countdown Hero (4×2)',
+      timetableWidget: 'Daily Prayer Timetable (4×3)',
+      compactQibla: 'Qibla & Dates (2×2)',
+      adaptiveIcon: 'Adaptive Themed App Icon',
+      adaptiveIconNote: 'Retains the warm bronze mosque silhouette and adapts cleanly to Pixel 8a monochrome home screen themes.',
+    },
+    settings: {
+      title: 'Settings',
+      appearance: 'Appearance & Expressive Color',
+      themeMode: 'Theme Mode',
+      system: 'System',
+      light: 'Light',
+      dark: 'Dark',
+      colorSource: 'Color Palette Source',
+      prayerTimeColor: 'Time of Prayer',
+      customColor: 'Custom',
+      previewBurgundy: 'Preview Prohibited Time (Burgundy)',
+      fontSize: 'Font Size',
+      small: 'Small',
+      standard: 'Standard',
+      large: 'Large',
+      language: 'App Language',
+      location: 'Location',
+      autoGps: 'Automatic GPS',
+      manualLocation: 'Manual City',
+      detectGps: 'Detect current location',
+      calculation: 'Prayer Calculation',
+      method: 'Calculation Method',
+      madhab: 'Asr Juristic Method (Madhab)',
+      shafi: "Shafi'i / Maliki / Hanbali (Standard)",
+      hanafi: 'Hanafi (2× shadow length)',
+      reminders: 'Waqt-End Reminders',
+      enableReminder: 'Remind before waqt ends',
+      minutesBefore: 'Minutes before waqt ends',
+      alertMode: 'Alert style',
+      sound: 'Sound',
+      vibrate: 'Vibrate',
+      silent: 'Silent',
+      respectRinger: 'Respect phone ringer mode',
+      testTakbir: 'Preview "Allahu Akbar" reminder',
+      updates: 'Updates & GitHub Releases',
+      checkUpdates: 'Check for updates',
+      upToDate: 'You are on the latest release.',
+      updateAvailable: 'New signed APK release available.',
+      githubRepo: 'GitHub Repository (owner/repo)',
+      releasePipeline: 'Signed APK Release Pipeline',
+    },
+    days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+    months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+    hijriMonths: ['Muharram', 'Safar', "Rabi' al-Awwal", "Rabi' al-Thani", 'Jumada al-Ula', 'Jumada al-Thani', 'Rajab', "Sha'ban", 'Ramadan', 'Shawwal', "Dhu al-Qi'dah", 'Dhu al-Hijjah'],
+    fab: {
+      quickLog: 'Log active waqt',
+      testReminder: 'Play Takbir preview',
+      toggleTheme: 'Switch light / dark',
+      findQibla: 'Open Qibla Finder',
+    },
+  },
+  bn: {
+    appName: 'তাওয়াক্কুল',
+    nav: {
+      today: 'আজ',
+      tracker: 'হিসাব',
+      qibla: 'কিবলা',
+      widgets: 'উইজেট',
+      settings: 'সেটিংস',
+    },
+    waqts: {
+      fajr: 'ফজর',
+      dhuhr: 'যোহর',
+      asr: 'আসর',
+      maghrib: 'মাগরিব',
+      isha: 'ইশা',
+    },
+    extras: {
+      sunrise: 'সূর্যোদয়',
+      sunset: 'সূর্যাস্ত',
+      sahri: 'সেহরির শেষ',
+      iftar: 'ইফতার',
+      zawal: 'যাওয়াল',
+    },
+    statuses: {
+      in_time: 'সময়মতো',
+      qaza: 'কাযা',
+      missed: 'কাজা / বাদ',
+      unmarked: 'বাকি',
+      active: 'চলমান',
+      upcoming: 'পরবর্তী',
+    },
+    hero: {
+      timeRemaining: 'বাকি সময়',
+      endsAt: 'শেষ',
+      nextWaqt: 'পরবর্তী',
+      prohibitedTitle: 'নামাজের নিষিদ্ধ সময়',
+      prohibitedReasons: {
+        sunrise: 'সূর্যোদয়ের সময় — ইশরাক পর্যন্ত নামাজ থেকে বিরত থাকুন',
+        zawal: 'যাওয়াল (দ্বিপ্রহর) — যোহরের আগ পর্যন্ত অপেক্ষা করুন',
+        sunset: 'সূর্যাস্তের সময় — মাগরিব পর্যন্ত নামাজ থেকে বিরত থাকুন',
+      },
+      markNow: 'নামাজ চিহ্নিত করুন',
+      waqtProgress: 'ওয়াক্তের অগ্রগতি',
+    },
+    tracker: {
+      title: 'নামাজ ট্র্যাকার',
+      subtitle: 'সময়মতো, কাযা বা বাদ পড়েছে নির্বাচন করুন। ইনপুট না দিলে ওয়াক্ত শেষে বাদ হিসেবে চিহ্নিত হবে, পরে যেকোনো সময় পরিবর্তন করা যাবে।',
+      streak: 'ধারাবাহিকতা',
+      days: 'দিন',
+      onTimeRate: 'সময়মতো হার',
+      last7Days: '৭ দিন',
+      last30Days: '৩০ দিন',
+      autoMissedNote: 'ওয়াক্ত শেষে ইনপুট না থাকলে স্বয়ংক্রিয়ভাবে বাদ চিহ্নিত হয় — বদলাতে ট্যাপ করুন।',
+      modifyAnytime: 'অবস্থা বদলাতে যেকোনো ওয়াক্তে ট্যাপ করুন',
+      totalLogged: 'মোট হিসাব',
+    },
+    qibla: {
+      title: 'কিবলা নির্ণয়',
+      subtitle: 'পবিত্র কাবা শরীফের দিক ও দূরত্ব নির্ণয় করুন লাইভ কম্পাসসহ।',
+      bearing: 'কৌণিক দিক',
+      distance: 'দূরত্ব',
+      aligned: 'কিবলার সঠিক দিকে আছেন',
+      turnLeft: 'বামে ঘোরান',
+      turnRight: 'ডানে ঘোরান',
+      enableCompass: 'ফোনের কম্পাস চালু করুন',
+      manualHeading: 'ম্যানুয়াল কম্পাস প্রিভিউ',
+      kaabaCoords: '২১.৪২২৫° উত্তর, ৩৯.৮২৬২° পূর্ব',
+      km: 'কিমি',
+    },
+    widgets: {
+      title: 'হোম স্ক্রিন উইজেট',
+      subtitle: 'পিক্সেল ৮এ হোম স্ক্রিনের জন্য ইন্টারঅ্যাক্টিভ উইজেট প্রিভিউ যা আপনার বর্তমান থিমের সাথে মানিয়ে নেয়।',
+      quickTracker: 'দ্রুত ওয়াক্ত ট্র্যাকার (৪×২)',
+      countdownWidget: 'লাইভ কাউন্টডাউন (৪×২)',
+      timetableWidget: 'দৈনিক নামাজের সময়সূচি (৪×৩)',
+      compactQibla: 'কিবলা ও তারিখ (২×২)',
+      adaptiveIcon: 'অ্যাডাপ্টিভ থিমড অ্যাপ আইকন',
+      adaptiveIconNote: 'মূল সোনালী মসজিদ আইকনের রঙ ঠিক রেখে পিক্সেল ৮এ মনোক্রোম থিমে মানিয়ে নেয়।',
+    },
+    settings: {
+      title: 'সেটিংস',
+      appearance: 'থিম ও এক্সপ্রেসিভ রঙ',
+      themeMode: 'থিম মোড',
+      system: 'সিস্টেম',
+      light: 'লাইট',
+      dark: 'ডার্ক',
+      colorSource: 'রঙের উৎস',
+      prayerTimeColor: 'ওয়াক্ত অনুযায়ী',
+      customColor: 'কাস্টম',
+      previewBurgundy: 'নিষিদ্ধ সময়ের বারগান্ডি থিম দেখুন',
+      fontSize: 'ফন্টের আকার',
+      small: 'ছোট',
+      standard: 'স্বাভাবিক',
+      large: 'বড়',
+      language: 'অ্যাপের ভাষা',
+      location: 'অবস্থান',
+      autoGps: 'স্বয়ংক্রিয় জিপিএস',
+      manualLocation: 'ম্যানুয়াল শহর',
+      detectGps: 'বর্তমান অবস্থান খুঁজুন',
+      calculation: 'সময় হিসাব পদ্ধতি',
+      method: 'হিসাব পদ্ধতি',
+      madhab: 'আসরের মাজহাব',
+      shafi: 'শাফেয়ী / মালেকী / হাম্বলী (১×)',
+      hanafi: 'হানাফী (২× ছায়া)',
+      reminders: 'ওয়াক্ত শেষের রিমাইন্ডার',
+      enableReminder: 'ওয়াক্ত শেষের আগে রিমাইন্ডার',
+      minutesBefore: 'কত মিনিট আগে জানাবে',
+      alertMode: 'অ্যালার্ট ধরন',
+      sound: 'শব্দ',
+      vibrate: 'ভাইব্রেশন',
+      silent: 'নীরব',
+      respectRinger: 'ফোনের রিঙ্গার মোড মানুন',
+      testTakbir: '"আল্লাহু আকবার" রিমাইন্ডার শুনুন',
+      updates: 'আপডেট ও গিটহাব রিলিজ',
+      checkUpdates: 'আপডেট খুঁজুন',
+      upToDate: 'আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন।',
+      updateAvailable: 'নতুন সাইনড APK রিলিজ পাওয়া গেছে।',
+      githubRepo: 'গিটহাব রিপোজিটরি (owner/repo)',
+      releasePipeline: 'সাইনড APK রিলিজ পাইপলাইন',
+    },
+    days: ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'],
+    months: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'],
+    hijriMonths: ['মুহাররম', 'সফর', 'রবিউল আউয়াল', 'রবিউস সানি', 'জমাদিউল আউয়াল', 'জমাদিউস সানি', 'রজব', 'শাবান', 'রমজান', 'শাওয়াল', 'জিলকদ', 'জিলহজ'],
+    fab: {
+      quickLog: 'বর্তমান ওয়াক্ত চিহ্নিত করুন',
+      testReminder: 'তাকবির প্রিভিউ শুনুন',
+      toggleTheme: 'লাইট / ডার্ক পরিবর্তন',
+      findQibla: 'কিবলা নির্ণয় খুলুন',
+    },
+  },
+};

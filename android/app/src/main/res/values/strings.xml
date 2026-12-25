@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tawakkul</string>
+    <string name="widget_quick_tracker">Quick Waqt Tracker</string>
+    <string name="widget_countdown">Live Waqt Countdown</string>
+    <string name="widget_timetable">Daily Prayer Timetable</string>
+    <string name="widget_qibla">Qibla &amp; Date</string>
+    <string name="channel_reminders">Prayer Waqt Reminders</string>
+</resources>

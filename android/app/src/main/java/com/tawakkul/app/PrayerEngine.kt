@@ -1,0 +1,292 @@
+package com.tawakkul.app
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+enum class WaqtId(val displayEn: String, val displayBn: String) {
+    FAJR("Fajr", "ফজর"),
+    DHUHR("Dhuhr", "যোহর"),
+    ASR("Asr", "আসর"),
+    MAGHRIB("Maghrib", "মাগরিব"),
+    ISHA("Isha", "ইশা")
+}
+
+enum class PrayerStatus(val displayEn: String, val displayBn: String) {
+    IN_TIME("In Time", "সময়মতো"),
+    QAZA("Qaza", "কাযা"),
+    MISSED("Missed", "বাদ")
+}
+
+enum class CalcMethod(val label: String, val fajrAngle: Double, val ishaAngle: Double?, val ishaMinutes: Int?) {
+    KARACHI("Karachi (South Asia)", 18.0, 18.0, null),
+    MWL("Muslim World League", 18.0, 17.0, null),
+    ISNA("ISNA (North America)", 15.0, 15.0, null),
+    MAKKAH("Umm al-Qura, Makkah", 18.5, null, 90),
+    EGYPT("Egyptian Survey", 19.5, 17.5, null),
+    SINGAPORE("MUIS Singapore", 20.0, 18.0, null),
+    TURKEY("Diyanet Türkiye", 18.0, 17.0, null),
+    TEHRAN("Tehran", 17.7, 14.0, null)
+}
+
+enum class Madhab(val label: String, val shadowFactor: Int) {
+    SHAFI("Shafi'i / Maliki / Hanbali", 1),
+    HANAFI("Hanafi", 2)
+}
+
+enum class ProhibitedReason { SUNRISE, ZAWAL, SUNSET }
+
+data class DailySchedule(
+    val dateKey: String,
+    val fajr: Long,
+    val sunrise: Long,
+    val zawalStart: Long,
+    val dhuhr: Long,
+    val asr: Long,
+    val sunsetStart: Long,
+    val maghrib: Long,
+    val isha: Long,
+    val nextFajr: Long,
+    val hijriDay: Int,
+    val hijriMonth: Int,
+    val hijriYear: Int
+)
+
+data class ActiveWaqtState(
+    val waqt: WaqtId,
+    val phase: String,
+    val windowStart: Long,
+    val windowEnd: Long,
+    val remainingMs: Long,
+    val progress: Float,
+    val nextWaqt: WaqtId,
+    val nextStart: Long,
+    val prohibited: ProhibitedReason?
+)
+
+object PrayerEngine {
+    private const val D2R = Math.PI / 180.0
+    private const val R2D = 180.0 / Math.PI
+    private const val KAABA_LAT = 21.422487
+    private const val KAABA_LNG = 39.826206
+
+    val hijriMonthsEn = listOf(
+        "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
+        "Jumada al-Ula", "Jumada al-Thani", "Rajab", "Sha'ban",
+        "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"
+    )
+
+    private fun fixAngle(a: Double): Double = a - 360.0 * floor(a / 360.0)
+    private fun fixHour(h: Double): Double = h - 24.0 * floor(h / 24.0)
+
+    private fun julianDay(y0: Int, m0: Int, d: Int): Double {
+        var y = y0
+        var m = m0
+        if (m <= 2) {
+            y -= 1
+            m += 12
+        }
+        val a = floor(y / 100.0)
+        val b = 2 - a + floor(a / 4.0)
+        return floor(365.25 * (y + 4716)) + floor(30.6001 * (m + 1)) + d + b - 1524.5
+    }
+
+    private fun sunPos(jd: Double): Pair<Double, Double> {
+        val d = jd - 2451545.0
+        val g = fixAngle(357.529 + 0.98560028 * d)
+        val q = fixAngle(280.459 + 0.98564736 * d)
+        val l = fixAngle(q + 1.915 * sin(g * D2R) + 0.02 * sin(2 * g * D2R))
+        val e = 23.439 - 0.00000036 * d
+        val ra = atan2(cos(e * D2R) * sin(l * D2R), cos(l * D2R)) * R2D / 15.0
+        val eqt = q / 15.0 - fixHour(ra)
+        val decl = asin(sin(e * D2R) * sin(l * D2R)) * R2D
+        return decl to eqt
+    }
+
+    private fun midDay(jd: Double, frac: Double): Double {
+        val (_, eqt) = sunPos(jd + frac)
+        return fixHour(12.0 - eqt)
+    }
+
+    private fun sunAngleTime(jd: Double, lat: Double, angle: Double, frac: Double, ccw: Boolean): Double {
+        val (decl, _) = sunPos(jd + frac)
+        val noon = midDay(jd, frac)
+        val raw = (-sin(angle * D2R) - sin(decl * D2R) * sin(lat * D2R)) /
+            (cos(decl * D2R) * cos(lat * D2R))
+        val clamped = raw.coerceIn(-1.0, 1.0)
+        val t = (acos(clamped) * R2D) / 15.0
+        return noon + if (ccw) -t else t
+    }
+
+    private fun asrHour(jd: Double, lat: Double, factor: Int, frac: Double): Double {
+        val (decl, _) = sunPos(jd + frac)
+        val angle = -atan(1.0 / (factor + tan(abs(lat - decl) * D2R))) * R2D
+        return sunAngleTime(jd, lat, angle, frac, false)
+    }
+
+    private fun toMillis(cal: Calendar, hours: Double): Long {
+        val c = cal.clone() as Calendar
+        c.set(Calendar.HOUR_OF_DAY, 0)
+        c.set(Calendar.MINUTE, 0)
+        c.set(Calendar.SECOND, 0)
+        c.set(Calendar.MILLISECOND, 0)
+        c.add(Calendar.MINUTE, (fixHour(hours) * 60.0).roundToInt())
+        return c.timeInMillis
+    }
+
+    fun gregorianToHijri(cal: Calendar): Triple<Int, Int, Int> {
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        var month = cal.get(Calendar.MONTH) + 1
+        var year = cal.get(Calendar.YEAR)
+        if (month < 3) {
+            year -= 1
+            month += 12
+        }
+        val a = floor(year / 100.0)
+        val b = if (year < 1583) 0.0 else 2 - a + floor(a / 4.0)
+        val jd = floor(365.25 * (year + 4716)) + floor(30.6001 * (month + 1)) + day + b - 1524
+        val iYear = 10631.0 / 30.0
+        var z = jd - 1948084.0
+        val cyc = floor(z / 10631.0)
+        z -= 10631.0 * cyc
+        val j = floor((z - 8.01 / 60.0) / iYear)
+        val iy = (30 * cyc + j).toInt()
+        z -= floor(j * iYear + 8.01 / 60.0)
+        var im = floor((z + 28.5001) / 29.5).toInt()
+        if (im == 13) im = 12
+        val id = floor(z - floor(29.5001 * im - 29)).toInt().coerceIn(1, 30)
+        return Triple(id, (im - 1).coerceIn(0, 11), iy)
+    }
+
+    fun calculate(
+        nowMs: Long,
+        lat: Double,
+        lng: Double,
+        tzOffsetHours: Double,
+        method: CalcMethod,
+        madhab: Madhab
+    ): DailySchedule {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val jd = julianDay(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH)) - lng / 360.0
+        val tzDiff = tzOffsetHours - lng / 15.0
+
+        val fajrH = sunAngleTime(jd, lat, method.fajrAngle, 5.0 / 24.0, true) + tzDiff
+        val sunriseH = sunAngleTime(jd, lat, 0.833, 6.0 / 24.0, true) + tzDiff
+        val dhuhrH = midDay(jd, 12.0 / 24.0) + tzDiff
+        val asrH = asrHour(jd, lat, madhab.shadowFactor, 13.0 / 24.0) + tzDiff
+        val sunsetH = sunAngleTime(jd, lat, 0.833, 18.0 / 24.0, false) + tzDiff
+        val ishaH = method.ishaAngle?.let {
+            sunAngleTime(jd, lat, it, 18.0 / 24.0, false) + tzDiff
+        } ?: (sunsetH + (method.ishaMinutes ?: 90) / 60.0)
+
+        val fajr = toMillis(cal, fajrH)
+        val sunrise = toMillis(cal, sunriseH)
+        val solarNoon = toMillis(cal, dhuhrH)
+        val zawalStart = solarNoon - 10 * 60_000L
+        val dhuhr = solarNoon + 2 * 60_000L
+        val asr = toMillis(cal, asrH)
+        val maghrib = toMillis(cal, sunsetH) + 60_000L
+        val sunsetStart = maghrib - 15 * 60_000L
+        val isha = toMillis(cal, ishaH)
+
+        val tomorrow = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 1) }
+        val jdNext = julianDay(tomorrow.get(Calendar.YEAR), tomorrow.get(Calendar.MONTH) + 1, tomorrow.get(Calendar.DAY_OF_MONTH)) - lng / 360.0
+        val nextFajr = toMillis(tomorrow, sunAngleTime(jdNext, lat, method.fajrAngle, 5.0 / 24.0, true) + tzDiff)
+
+        val (hDay, hMonth, hYear) = gregorianToHijri(cal)
+        val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+
+        return DailySchedule(
+            dateKey = dateKey,
+            fajr = fajr,
+            sunrise = sunrise,
+            zawalStart = zawalStart,
+            dhuhr = dhuhr,
+            asr = asr,
+            sunsetStart = sunsetStart,
+            maghrib = maghrib,
+            isha = isha,
+            nextFajr = nextFajr,
+            hijriDay = hDay,
+            hijriMonth = hMonth,
+            hijriYear = hYear
+        )
+    }
+
+    fun activeState(nowMs: Long, s: DailySchedule): ActiveWaqtState {
+        val prohibited = when {
+            nowMs in s.sunrise until (s.sunrise + 15 * 60_000L) -> ProhibitedReason.SUNRISE
+            nowMs in s.zawalStart until s.dhuhr -> ProhibitedReason.ZAWAL
+            nowMs in s.sunsetStart until s.maghrib -> ProhibitedReason.SUNSET
+            else -> null
+        }
+
+        val (waqt, phase, start, end, next, nextStart) = when {
+            nowMs in s.fajr until s.sunrise -> Tuple6(WaqtId.FAJR, "fajr", s.fajr, s.sunrise, WaqtId.DHUHR, s.dhuhr)
+            nowMs in s.sunrise until s.dhuhr -> Tuple6(WaqtId.FAJR, "sunrise", s.sunrise, s.dhuhr, WaqtId.DHUHR, s.dhuhr)
+            nowMs in s.dhuhr until s.asr -> Tuple6(WaqtId.DHUHR, "dhuhr", s.dhuhr, s.asr, WaqtId.ASR, s.asr)
+            nowMs in s.asr until s.maghrib -> Tuple6(WaqtId.ASR, "asr", s.asr, s.maghrib, WaqtId.MAGHRIB, s.maghrib)
+            nowMs in s.maghrib until s.isha -> Tuple6(WaqtId.MAGHRIB, "maghrib", s.maghrib, s.isha, WaqtId.ISHA, s.isha)
+            nowMs >= s.isha -> Tuple6(WaqtId.ISHA, "isha", s.isha, s.nextFajr, WaqtId.FAJR, s.nextFajr)
+            else -> Tuple6(WaqtId.ISHA, "night", s.isha - 86_400_000L, s.fajr, WaqtId.FAJR, s.fajr)
+        }
+
+        val total = (end - start).coerceAtLeast(1L).toDouble()
+        val elapsed = (nowMs - start).coerceIn(0L, (end - start).coerceAtLeast(1L)).toDouble()
+        val remaining = (end - nowMs).coerceAtLeast(0L)
+
+        return ActiveWaqtState(
+            waqt = waqt,
+            phase = phase,
+            windowStart = start,
+            windowEnd = end,
+            remainingMs = remaining,
+            progress = (elapsed / total).toFloat().coerceIn(0f, 1f),
+            nextWaqt = next,
+            nextStart = nextStart,
+            prohibited = prohibited
+        )
+    }
+
+    fun calculateQibla(lat: Double, lng: Double): Pair<Double, Int> {
+        val phi1 = lat * D2R
+        val phi2 = KAABA_LAT * D2R
+        val dLambda = (KAABA_LNG - lng) * D2R
+        val y = sin(dLambda)
+        val x = cos(phi1) * tan(phi2) - sin(phi1) * cos(dLambda)
+        val bearing = fixAngle(atan2(y, x) * R2D)
+
+        val dPhi = (KAABA_LAT - lat) * D2R
+        val a = sin(dPhi / 2.0) * sin(dPhi / 2.0) +
+            cos(phi1) * cos(phi2) * sin(dLambda / 2.0) * sin(dLambda / 2.0)
+        val c = 2.0 * atan2(sqrt(a), sqrt(1.0 - a))
+        return bearing to (6371.0 * c).roundToInt()
+    }
+
+    fun formatTime(ms: Long): String =
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+
+    fun formatHms(ms: Long): String {
+        val sec = (ms / 1000L).coerceAtLeast(0L)
+        val h = sec / 3600L
+        val m = (sec % 3600L) / 60L
+        val s = sec % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+    }
+
+    private data class Tuple6<A, B, C, D, E, F>(
+        val a: A, val b: B, val c: C, val d: D, val e: E, val f: F
+    )
+}
