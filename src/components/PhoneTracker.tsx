@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Check, Clock3, Flame, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
 import { haptics } from '../lib/audio';
 import {
@@ -23,20 +23,71 @@ interface PhoneTrackerProps {
   now: Date;
   schedule: DailyPrayerSchedule;
   log: PrayerLog;
+  trackingStartDate: string;
   lang: LanguageId;
   t: TranslationPack;
   onSetStatus: (dateKey: string, waqt: WaqtId, status: PrayerStatus) => void;
+  onClearStatus: (dateKey: string, waqt: WaqtId) => void;
 }
 
 export function PhoneTracker({
   now,
   schedule,
   log,
+  trackingStartDate,
   lang,
   t,
   onSetStatus,
+  onClearStatus,
 }: PhoneTrackerProps) {
   const [days, setDays] = useState<7 | 30>(7);
+  const longPressTimerRef = useRef<number | null>(null);
+  const didLongPressRef = useRef(false);
+
+  const getEffective = useCallback(
+    (dateKey: string, waqt: WaqtId, isToday: boolean): PrayerStatus | null => {
+      const val = log[dateKey]?.[waqt];
+      if (val === 'in_time' || val === 'qaza' || val === 'missed') return val;
+      if (val === 'blank') return null;
+      if (dateKey < trackingStartDate) return null;
+      if (isToday && !isWaqtEnded(waqt, now, schedule)) return null;
+      return 'missed';
+    },
+    [log, trackingStartDate, now, schedule]
+  );
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const makePressHandlers = (dateKey: string, waqt: WaqtId, isToday: boolean) => ({
+    onPointerDown: () => {
+      didLongPressRef.current = false;
+      cancelLongPress();
+      longPressTimerRef.current = window.setTimeout(() => {
+        didLongPressRef.current = true;
+        onClearStatus(dateKey, waqt);
+      }, 450);
+    },
+    onPointerUp: cancelLongPress,
+    onPointerLeave: cancelLongPress,
+    onPointerCancel: cancelLongPress,
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      cancelLongPress();
+      onClearStatus(dateKey, waqt);
+    },
+    onClick: () => {
+      if (didLongPressRef.current) {
+        didLongPressRef.current = false;
+        return;
+      }
+      cycle(dateKey, waqt, isToday);
+    },
+  });
 
   const dayList = useMemo(() => {
     const arr: { key: string; label: string; isToday: boolean }[] = [];
@@ -56,17 +107,16 @@ export function PhoneTracker({
     let qaza = 0;
     let missed = 0;
     dayList.forEach(({ key, isToday }) => {
-      const row = log[key] || {};
       WAQT_ORDER.forEach((w) => {
-        const v = row[w];
-        if (v === 'in_time') inTime++;
-        else if (v === 'qaza') qaza++;
-        else if (v === 'missed') missed++;
-        else if (!(isToday && !isWaqtEnded(w, now, schedule))) missed++;
+        const eff = getEffective(key, w, isToday);
+        if (eff === 'in_time') inTime++;
+        else if (eff === 'qaza') qaza++;
+        else if (eff === 'missed') missed++;
       });
     });
-    const total = Math.max(1, inTime + qaza + missed);
-    const rate = Math.round((inTime / total) * 100);
+    const rawTotal = inTime + qaza + missed;
+    const total = Math.max(1, rawTotal);
+    const rate = rawTotal === 0 ? 0 : Math.round((inTime / rawTotal) * 100);
 
     let streak = 0;
     for (let i = 0; i < 60; i++) {
@@ -78,13 +128,12 @@ export function PhoneTracker({
     }
 
     return { inTime, qaza, missed, total, rate, streak };
-  }, [dayList, log, now, schedule]);
+  }, [dayList, log, now, getEffective]);
 
   const scallop = useMemo(() => buildScallopPath(50, 50, 47, 40, 9), []);
 
   const cycle = (dateKey: string, waqt: WaqtId, isToday: boolean) => {
-    const explicit = log[dateKey]?.[waqt];
-    const effective = explicit ?? (isToday && !isWaqtEnded(waqt, now, schedule) ? null : 'missed');
+    const effective = getEffective(dateKey, waqt, isToday);
     const next: PrayerStatus =
       effective === null ? 'in_time' : effective === 'in_time' ? 'qaza' : effective === 'qaza' ? 'missed' : 'in_time';
     onSetStatus(dateKey, waqt, next);
@@ -236,8 +285,7 @@ export function PhoneTracker({
         </div>
         <div className="grid grid-cols-5 gap-1.5">
           {WAQT_ORDER.map((w, idx) => {
-            const exp = log[schedule.dateKey]?.[w];
-            const eff = exp ?? (!isWaqtEnded(w, now, schedule) ? null : 'missed');
+            const eff = getEffective(schedule.dateKey, w, true);
             const isFirst = idx === 0;
             const isLast = idx === WAQT_ORDER.length - 1;
             return (
@@ -245,8 +293,8 @@ export function PhoneTracker({
                 key={w}
                 type="button"
                 whileTap={{ scale: 0.9 }}
-                onClick={() => cycle(schedule.dateKey, w, true)}
-                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 cursor-pointer"
+                {...makePressHandlers(schedule.dateKey, w, true)}
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 cursor-pointer select-none"
                 style={{
                   borderTopLeftRadius: isFirst ? 20 : 10,
                   borderBottomLeftRadius: isFirst ? 20 : 10,
@@ -320,8 +368,7 @@ export function PhoneTracker({
           ))}
         </div>
 
-        {[...dayList].reverse().slice(0, days === 7 ? 7 : 14).map(({ key, label, isToday }) => {
-          const row = log[key] || {};
+        {[...dayList].reverse().map(({ key, label, isToday }) => {
           return (
             <div
               key={key}
@@ -336,18 +383,17 @@ export function PhoneTracker({
                 {label}
               </span>
               {WAQT_ORDER.map((w) => {
-                const exp = row[w];
-                const eff = exp ?? (isToday && !isWaqtEnded(w, now, schedule) ? null : 'missed');
+                const eff = getEffective(key, w, isToday);
                 return (
                   <motion.button
                     key={w}
                     type="button"
                     whileTap={{ scale: 0.85 }}
-                    onClick={() => cycle(key, w, isToday)}
+                    {...makePressHandlers(key, w, isToday)}
                     aria-label={`${label} ${t.waqts[w]}`}
-                    className="h-8 w-full flex items-center justify-center cursor-pointer"
+                    className="h-8 w-full flex items-center justify-center cursor-pointer select-none"
                     style={{
-                      borderRadius: eff === 'in_time' ? '999px' : eff === 'qaza' ? '10px' : '6px',
+                      borderRadius: eff === 'in_time' ? '999px' : eff === 'qaza' ? '10px' : eff === 'missed' ? '6px' : '8px',
                       backgroundColor:
                         eff === 'in_time'
                           ? 'var(--status-in-time)'

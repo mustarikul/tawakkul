@@ -65,13 +65,26 @@ fun ExpressiveTrackerScreen(
     langBn: Boolean,
     darkTheme: Boolean,
     prayerLog: Map<String, PrayerStatus>,
-    onSetStatus: (dateKey: String, waqt: WaqtId, status: PrayerStatus) -> Unit
+    trackingStartDate: String,
+    clearedKeys: Map<String, Boolean>,
+    onSetStatus: (dateKey: String, waqt: WaqtId, status: PrayerStatus) -> Unit,
+    onClearStatus: (dateKey: String, waqt: WaqtId) -> Unit
 ) {
     val view = LocalView.current
     var days by remember { mutableIntStateOf(7) }
     val sc = statusColors(darkTheme)
     val sdfKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val sdfDay = remember { SimpleDateFormat("EE d", Locale.getDefault()) }
+
+    fun effectiveStatus(dateKey: String, waqt: WaqtId, isToday: Boolean): PrayerStatus? {
+        val key = "${dateKey}_${waqt.name}"
+        val explicit = prayerLog[key]
+        if (explicit != null) return explicit
+        if (clearedKeys[key] == true) return null
+        if (dateKey < trackingStartDate) return null
+        if (isToday && !PrayerEngine.isWaqtEnded(waqt, nowMs, schedule)) return null
+        return PrayerStatus.MISSED
+    }
 
     val dayItems = remember(nowMs / 60_000L, days) {
         val list = mutableListOf<Triple<String, String, Boolean>>()
@@ -90,9 +103,7 @@ fun ExpressiveTrackerScreen(
     var missedCount = 0
     dayItems.forEach { (dateKey, _, isToday) ->
         WaqtId.entries.forEach { w ->
-            val explicit = prayerLog["${dateKey}_${w.name}"]
-            val eff = explicit ?: if (isToday && !PrayerEngine.isWaqtEnded(w, nowMs, schedule)) null else PrayerStatus.MISSED
-            when (eff) {
+            when (effectiveStatus(dateKey, w, isToday)) {
                 PrayerStatus.IN_TIME -> inTimeCount++
                 PrayerStatus.QAZA -> qazaCount++
                 PrayerStatus.MISSED -> missedCount++
@@ -100,8 +111,8 @@ fun ExpressiveTrackerScreen(
             }
         }
     }
-    val totalCount = (inTimeCount + qazaCount + missedCount).coerceAtLeast(1)
-    val onTimeRate = ((inTimeCount * 100f) / totalCount).toInt()
+    val totalRaw = inTimeCount + qazaCount + missedCount
+    val onTimeRate = if (totalRaw == 0) 0 else ((inTimeCount * 100f) / totalRaw).toInt()
     val animatedRate by animateFloatAsState(
         targetValue = onTimeRate / 100f,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -335,8 +346,8 @@ fun ExpressiveTrackerScreen(
                     }
                 }
                 Text(
-                    text = if (langBn) "ওয়াক্ত শেষে ইনপুট না থাকলে বাদ চিহ্নিত হয় — বদলাতে ট্যাপ করুন।"
-                    else "Unmarked past prayers auto-mark as missed — tap any cell to update.",
+                    text = if (langBn) "বদলাতে ট্যাপ করুন · খালি রাখতে চেপে ধরুন (হিসাবে ধরা হবে না)।"
+                    else "Tap to cycle · Hold any cell to leave blank (excluded from stats).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -370,8 +381,7 @@ fun ExpressiveTrackerScreen(
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WaqtId.entries.forEachIndexed { idx, w ->
-                        val explicit = prayerLog["${schedule.dateKey}_${w.name}"]
-                        val eff = explicit ?: if (!PrayerEngine.isWaqtEnded(w, nowMs, schedule)) null else PrayerStatus.MISSED
+                        val eff = effectiveStatus(schedule.dateKey, w, isToday = true)
                         val isFirst = idx == 0
                         val isLast = idx == WaqtId.entries.lastIndex
                         val tileShape = RoundedCornerShape(
@@ -387,15 +397,21 @@ fun ExpressiveTrackerScreen(
                                 .weight(1f)
                                 .clip(tileShape)
                                 .background(bg)
-                                .noRippleClickable {
-                                    val next = when (eff) {
-                                        PrayerStatus.IN_TIME -> PrayerStatus.QAZA
-                                        PrayerStatus.QAZA -> PrayerStatus.MISSED
-                                        else -> PrayerStatus.IN_TIME
+                                .noRippleCombinedClickable(
+                                    onClick = {
+                                        val next = when (eff) {
+                                            PrayerStatus.IN_TIME -> PrayerStatus.QAZA
+                                            PrayerStatus.QAZA -> PrayerStatus.MISSED
+                                            else -> PrayerStatus.IN_TIME
+                                        }
+                                        TawakkulHaptics.forStatus(view, next)
+                                        onSetStatus(schedule.dateKey, w, next)
+                                    },
+                                    onLongClick = {
+                                        TawakkulHaptics.tick(view)
+                                        onClearStatus(schedule.dateKey, w)
                                     }
-                                    TawakkulHaptics.forStatus(view, next)
-                                    onSetStatus(schedule.dateKey, w, next)
-                                }
+                                )
                                 .padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -440,7 +456,7 @@ fun ExpressiveTrackerScreen(
                     }
                 }
 
-                dayItems.take(if (days == 7) 7 else 14).forEach { (dateKey, label, isToday) ->
+                dayItems.forEach { (dateKey, label, isToday) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -462,14 +478,14 @@ fun ExpressiveTrackerScreen(
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         WaqtId.entries.forEach { w ->
-                            val explicit = prayerLog["${dateKey}_${w.name}"]
-                            val eff = explicit ?: if (isToday && !PrayerEngine.isWaqtEnded(w, nowMs, schedule)) null else PrayerStatus.MISSED
+                            val eff = effectiveStatus(dateKey, w, isToday)
                             val cellShape = when (eff) {
                                 PrayerStatus.IN_TIME -> CircleShape
                                 PrayerStatus.QAZA -> RoundedCornerShape(10.dp)
-                                else -> RoundedCornerShape(6.dp)
+                                PrayerStatus.MISSED -> RoundedCornerShape(6.dp)
+                                null -> RoundedCornerShape(8.dp)
                             }
-                            val cellBg = eff?.let { statusSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.surfaceContainerHighest
+                            val cellBg = eff?.let { statusSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
                             val cellFg = eff?.let { statusOnSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurfaceVariant
                             Box(
                                 modifier = Modifier
@@ -477,22 +493,28 @@ fun ExpressiveTrackerScreen(
                                     .height(32.dp)
                                     .clip(cellShape)
                                     .background(cellBg)
-                                    .noRippleClickable {
-                                        val next = when (eff) {
-                                            PrayerStatus.IN_TIME -> PrayerStatus.QAZA
-                                            PrayerStatus.QAZA -> PrayerStatus.MISSED
-                                            else -> PrayerStatus.IN_TIME
+                                    .noRippleCombinedClickable(
+                                        onClick = {
+                                            val next = when (eff) {
+                                                PrayerStatus.IN_TIME -> PrayerStatus.QAZA
+                                                PrayerStatus.QAZA -> PrayerStatus.MISSED
+                                                else -> PrayerStatus.IN_TIME
+                                            }
+                                            TawakkulHaptics.forStatus(view, next)
+                                            onSetStatus(dateKey, w, next)
+                                        },
+                                        onLongClick = {
+                                            TawakkulHaptics.tick(view)
+                                            onClearStatus(dateKey, w)
                                         }
-                                        TawakkulHaptics.forStatus(view, next)
-                                        onSetStatus(dateKey, w, next)
-                                    },
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 when (eff) {
                                     PrayerStatus.IN_TIME -> Icon(Icons.Rounded.Check, null, tint = cellFg, modifier = Modifier.size(16.dp))
                                     PrayerStatus.QAZA -> Icon(Icons.Rounded.AccessTime, null, tint = cellFg, modifier = Modifier.size(14.dp))
                                     PrayerStatus.MISSED -> Icon(Icons.Rounded.Close, null, tint = cellFg, modifier = Modifier.size(16.dp))
-                                    null -> Box(Modifier.size(5.dp).clip(CircleShape).background(cellFg.copy(alpha = 0.45f)))
+                                    null -> Box(Modifier.size(5.dp).clip(CircleShape).background(cellFg.copy(alpha = 0.4f)))
                                 }
                             }
                         }

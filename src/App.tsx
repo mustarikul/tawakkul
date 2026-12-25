@@ -12,6 +12,7 @@ import { TRANSLATIONS } from './lib/i18n';
 import {
   CITY_PRESETS,
   calculateDailySchedule,
+  formatDateKey,
   formatNumber,
   getCurrentWaqtInfo,
   getSceneDate,
@@ -30,6 +31,8 @@ type PhoneTab = 'today' | 'tracker' | 'qibla' | 'settings';
 
 const SETTINGS_KEY = 'tawakkul.settings.v3';
 const LOG_KEY = 'tawakkul.log.v3';
+const TRACKING_START_KEY = 'tawakkul.trackingStart.v1';
+const BACKUP_KEY = 'tawakkul.backup.v1';
 
 const DEFAULT_SETTINGS: UserSettings = {
   themeMode: 'light',
@@ -63,9 +66,38 @@ function loadSettings(): UserSettings {
 function loadLog(): PrayerLog {
   try {
     const raw = localStorage.getItem(LOG_KEY);
-    return raw ? (JSON.parse(raw) as PrayerLog) : {};
+    if (raw) {
+      const parsed = JSON.parse(raw) as PrayerLog;
+      if (parsed && Object.keys(parsed).length > 0) return parsed;
+    }
+    const backupRaw = localStorage.getItem(BACKUP_KEY);
+    if (backupRaw) {
+      const b = JSON.parse(backupRaw) as { log?: PrayerLog };
+      if (b?.log && typeof b.log === 'object') return b.log;
+    }
+    return {};
   } catch {
     return {};
+  }
+}
+
+function loadTrackingStartDate(): string {
+  const today = formatDateKey(new Date());
+  try {
+    const existing = localStorage.getItem(TRACKING_START_KEY);
+    if (existing) return existing;
+    const backupRaw = localStorage.getItem(BACKUP_KEY);
+    if (backupRaw) {
+      const b = JSON.parse(backupRaw) as { trackingStartDate?: string };
+      if (b?.trackingStartDate) {
+        localStorage.setItem(TRACKING_START_KEY, b.trackingStartDate);
+        return b.trackingStartDate;
+      }
+    }
+    localStorage.setItem(TRACKING_START_KEY, today);
+    return today;
+  } catch {
+    return today;
   }
 }
 
@@ -74,6 +106,7 @@ export default function App() {
   const [scene, setScene] = useState<ScenePreviewId>('live');
   const [settings, setSettings] = useState<UserSettings>(loadSettings);
   const [prayerLog, setPrayerLog] = useState<PrayerLog>(loadLog);
+  const [trackingStartDate, setTrackingStartDate] = useState<string>(loadTrackingStartDate);
   const [liveNow, setLiveNow] = useState<Date>(() => new Date());
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
@@ -107,10 +140,20 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(LOG_KEY, JSON.stringify(prayerLog));
+      localStorage.setItem(
+        BACKUP_KEY,
+        JSON.stringify({
+          schemaVersion: 1,
+          updatedAtMs: Date.now(),
+          trackingStartDate,
+          log: prayerLog,
+          settings,
+        })
+      );
     } catch {
       // Ignore quota errors
     }
-  }, [prayerLog]);
+  }, [prayerLog, trackingStartDate, settings]);
 
   const baseSchedule = useMemo(
     () =>
@@ -196,6 +239,80 @@ export default function App() {
       notify(`${name} · ${t.statuses[status]}`);
     },
     [notify, t, baseSchedule.isFriday]
+  );
+
+  const clearStatus = useCallback(
+    (dateKey: string, waqt: WaqtId) => {
+      haptics.tick();
+      setPrayerLog((prev) => ({
+        ...prev,
+        [dateKey]: {
+          ...(prev[dateKey] || {}),
+          [waqt]: 'blank',
+        },
+      }));
+      notify(
+        settings.language === 'bn'
+          ? 'খালি রাখা হয়েছে (হিসাবে ধরা হবে না)'
+          : 'Left blank (excluded from stats)'
+      );
+    },
+    [notify, settings.language]
+  );
+
+  const exportBackup = useCallback(() => {
+    const payload = JSON.stringify(
+      {
+        schemaVersion: 1,
+        updatedAtMs: Date.now(),
+        trackingStartDate,
+        log: prayerLog,
+        settings,
+      },
+      null,
+      2
+    );
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tawakkul-backup-${formatDateKey(new Date())}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    haptics.confirm();
+    notify(settings.language === 'bn' ? 'ব্যাকআপ এক্সপোর্ট হয়েছে' : 'Backup exported');
+  }, [prayerLog, trackingStartDate, settings, notify]);
+
+  const importBackup = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result)) as {
+            trackingStartDate?: string;
+            log?: PrayerLog;
+            settings?: Partial<UserSettings>;
+          };
+          if (parsed.log && typeof parsed.log === 'object') {
+            setPrayerLog(parsed.log);
+          }
+          if (parsed.trackingStartDate) {
+            setTrackingStartDate(parsed.trackingStartDate);
+            localStorage.setItem(TRACKING_START_KEY, parsed.trackingStartDate);
+          }
+          if (parsed.settings && typeof parsed.settings === 'object') {
+            setSettings((prev) => ({ ...prev, ...parsed.settings }));
+          }
+          haptics.confirm();
+          notify(settings.language === 'bn' ? 'ব্যাকআপ রিস্টোর হয়েছে' : 'Backup restored');
+        } catch {
+          haptics.reject();
+          notify(settings.language === 'bn' ? 'ফাইল পড়া যায়নি' : "Couldn't read backup file");
+        }
+      };
+      reader.readAsText(file);
+    },
+    [notify, settings.language]
   );
 
   const previewNotification = useCallback(() => {
@@ -297,8 +414,8 @@ export default function App() {
                     ) : null}
                   </AnimatePresence>
 
-                  {/* Scrollable Phone Content */}
-                  <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-4">
+                  {/* Scrollable Phone Content flows edge-to-edge behind, around & beneath the floating pill */}
+                  <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-24">
                     <AnimatePresence mode="wait">
                       <motion.div
                         key={tab}
@@ -317,6 +434,7 @@ export default function App() {
                             isDark={isDark}
                             t={t}
                             onSetStatus={setStatus}
+                            onClearStatus={clearStatus}
                             onOpenSettings={() => setTab('settings')}
                           />
                         ) : null}
@@ -326,9 +444,11 @@ export default function App() {
                             now={effectiveNow}
                             schedule={baseSchedule}
                             log={prayerLog}
+                            trackingStartDate={trackingStartDate}
                             lang={settings.language}
                             t={t}
                             onSetStatus={setStatus}
+                            onClearStatus={clearStatus}
                           />
                         ) : null}
 
@@ -347,23 +467,25 @@ export default function App() {
                             onUpdate={updateSettings}
                             onNotify={notify}
                             onPreviewNotification={previewNotification}
+                            onExportBackup={exportBackup}
+                            onImportBackup={importBackup}
                           />
                         ) : null}
                       </motion.div>
                     </AnimatePresence>
                   </div>
 
-                  {/* M3 Expressive Floating Pill Navigation (inactive icon-only, active expanding pill with label) */}
-                  <div
-                    className="relative z-20 flex shrink-0 flex-col items-center pt-2 pb-4"
-                    style={{ backgroundColor: 'var(--m3-surface)' }}
-                  >
+                  {/* Standalone Floating Pill — zero opaque backdrop around or underneath it */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">
                     <motion.nav
                       layout
                       transition={M3_FAST_SPRING}
                       aria-label="Phone navigation"
-                      className="flex h-[54px] items-center gap-1 rounded-full p-1 shadow-xl"
-                      style={{ backgroundColor: 'var(--m3-surface-container-highest)' }}
+                      className="pointer-events-auto flex h-[54px] items-center gap-1 rounded-full p-1 shadow-xl backdrop-blur-md"
+                      style={{
+                        backgroundColor:
+                          'color-mix(in srgb, var(--m3-surface-container-highest) 94%, transparent)',
+                      }}
                     >
                       {navItems.map((item) => {
                         const Icon = item.icon;

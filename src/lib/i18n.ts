@@ -120,6 +120,10 @@ export interface TranslationPack {
     updateAvailable: string;
     githubRepo: string;
     releasePipeline: string;
+    dataBackup: string;
+    backupNote: string;
+    exportBackup: string;
+    restoreBackup: string;
   };
   days: string[];
   months: string[];
@@ -187,8 +191,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       onTimeRate: 'In-Time Rate',
       last7Days: '7 Days',
       last30Days: '30 Days',
-      autoMissedNote: 'Auto-marked missed after waqt ends — tap any cell to update.',
-      modifyAnytime: 'Tap any prayer to change status',
+      autoMissedNote: 'Tap to cycle · Hold any cell to leave blank (excluded from stats).',
+      modifyAnytime: 'Tap to cycle · Hold to clear',
       totalLogged: 'Logged',
     },
     qibla: {
@@ -259,6 +263,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       updateAvailable: 'New release available.',
       githubRepo: 'Repository',
       releasePipeline: 'Release Pipeline',
+      dataBackup: 'Data & Backup',
+      backupNote: 'Prayer records are automatically protected across app updates.',
+      exportBackup: 'Export',
+      restoreBackup: 'Restore',
     },
     days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
@@ -324,8 +332,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       onTimeRate: 'সময়মতো হার',
       last7Days: '৭ দিন',
       last30Days: '৩০ দিন',
-      autoMissedNote: 'ওয়াক্ত শেষে ইনপুট না থাকলে স্বয়ংক্রিয়ভাবে বাদ চিহ্নিত হয় — বদলাতে ট্যাপ করুন।',
-      modifyAnytime: 'অবস্থা বদলাতে যেকোনো ওয়াক্তে ট্যাপ করুন',
+      autoMissedNote: 'বদলাতে ট্যাপ করুন · খালি রাখতে চেপে ধরুন (হিসাবে ধরা হবে না)।',
+      modifyAnytime: 'ট্যাপে বদলান · চেপে ধরে খালি',
       totalLogged: 'মোট হিসাব',
     },
     qibla: {
@@ -396,6 +404,10 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       updateAvailable: 'নতুন সংস্করণ পাওয়া গেছে।',
       githubRepo: 'রিপোজিটরি',
       releasePipeline: 'রিলিজ পাইপলাইন',
+      dataBackup: 'ডেটা ও ব্যাকআপ',
+      backupNote: 'আপডেটের সময় নামাজের হিসাব স্বয়ংক্রিয়ভাবে সংরক্ষিত থাকে।',
+      exportBackup: 'এক্সপোর্ট',
+      restoreBackup: 'রিস্টোর',
     },
     days: ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'],
     months: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'],

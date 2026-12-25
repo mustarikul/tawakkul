@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -70,7 +71,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
@@ -198,9 +198,15 @@ private fun TawakkulExpressiveApp() {
     val context = LocalContext.current
     val view = LocalView.current
     val prefs = remember { context.getSharedPreferences(QuickTrackerWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE) }
+    val restoredOnStartup = remember { TawakkulBackup.restoreIfNeeded(context, prefs) }
     val scope = rememberCoroutineScope()
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val initialTodayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis())) }
+    var trackingStartDate by remember { mutableStateOf(TawakkulBackup.ensureTrackingStartDate(prefs, initialTodayKey)) }
+    var backupMessage by remember {
+        mutableStateOf(if (restoredOnStartup) "Restored saved prayer records" else null)
+    }
     var tab by remember { mutableIntStateOf(0) }
     var themeMode by remember {
         mutableStateOf(
@@ -269,24 +275,47 @@ private fun TawakkulExpressiveApp() {
     val prayerLog = remember {
         mutableStateMapOf<String, PrayerStatus>().apply {
             prefs.all.forEach { (k, v) ->
-                if (k.startsWith("log_") && v is String) {
+                if (k.startsWith("log_") && v is String && v != TawakkulBackup.BLANK_SENTINEL) {
                     val status = PrayerStatus.entries.firstOrNull { it.displayEn == v }
                     if (status != null) put(k.removePrefix("log_"), status)
                 }
             }
         }
     }
+    val clearedKeys = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            prefs.all.forEach { (k, v) ->
+                if (k.startsWith("log_") && v == TawakkulBackup.BLANK_SENTINEL) {
+                    put(k.removePrefix("log_"), true)
+                }
+            }
+        }
+    }
+
+    val reloadLogsFromPrefs: () -> Unit = {
+        prayerLog.clear()
+        clearedKeys.clear()
+        prefs.all.forEach { (k, v) ->
+            if (k.startsWith("log_") && v is String) {
+                val entryKey = k.removePrefix("log_")
+                if (v == TawakkulBackup.BLANK_SENTINEL) {
+                    clearedKeys[entryKey] = true
+                } else {
+                    val status = PrayerStatus.entries.firstOrNull { it.displayEn == v }
+                    if (status != null) prayerLog[entryKey] = status
+                }
+            }
+        }
+        trackingStartDate = TawakkulBackup.ensureTrackingStartDate(prefs, initialTodayKey)
+    }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                prefs.all.forEach { (k, v) ->
-                    if (k.startsWith("log_") && v is String) {
-                        val status = PrayerStatus.entries.firstOrNull { it.displayEn == v }
-                        if (status != null) prayerLog[k.removePrefix("log_")] = status
-                    }
-                }
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> reloadLogsFromPrefs()
+                Lifecycle.Event.ON_STOP -> TawakkulBackup.saveSnapshot(context, prefs)
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -334,6 +363,58 @@ private fun TawakkulExpressiveApp() {
         }
     }
 
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            TawakkulBackup.exportToUri(context, prefs, uri)
+                .onSuccess { count ->
+                    TawakkulHaptics.confirm(view)
+                    backupMessage = if (langBn) {
+                        "${PrayerEngine.bnDigits(count.toString())}টি এন্ট্রি এক্সপোর্ট হয়েছে"
+                    } else {
+                        "Exported $count prayer records"
+                    }
+                }
+                .onFailure {
+                    TawakkulHaptics.reject(view)
+                    backupMessage = if (langBn) "ব্যাকআপ এক্সপোর্ট ব্যর্থ" else "Export failed"
+                }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            TawakkulBackup.importFromUri(context, prefs, uri)
+                .onSuccess { count ->
+                    reloadLogsFromPrefs()
+                    themeMode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", themeMode.name) ?: themeMode.name) }.getOrDefault(themeMode)
+                    colorSource = runCatching { ColorSource.valueOf(prefs.getString("color_source", colorSource.name) ?: colorSource.name) }.getOrDefault(colorSource)
+                    customPalette = runCatching { CustomPalette.valueOf(prefs.getString("custom_palette", customPalette.name) ?: customPalette.name) }.getOrDefault(customPalette)
+                    langBn = prefs.getBoolean("lang_bn", langBn)
+                    fontScale = prefs.getFloat("font_scale", fontScale)
+                    calcMethod = runCatching { CalcMethod.valueOf(prefs.getString("calc_method", calcMethod.name) ?: calcMethod.name) }.getOrDefault(calcMethod)
+                    madhab = runCatching { Madhab.valueOf(prefs.getString("madhab", madhab.name) ?: madhab.name) }.getOrDefault(madhab)
+                    cityName = prefs.getString("city_name", cityName) ?: cityName
+                    lat = prefs.getFloat("lat", lat.toFloat()).toDouble()
+                    lng = prefs.getFloat("lng", lng.toFloat()).toDouble()
+                    syncWidgets(context)
+                    TawakkulHaptics.confirm(view)
+                    backupMessage = if (langBn) {
+                        "${PrayerEngine.bnDigits(count.toString())}টি এন্ট্রি রিস্টোর হয়েছে"
+                    } else {
+                        "Restored $count prayer records"
+                    }
+                }
+                .onFailure {
+                    TawakkulHaptics.reject(view)
+                    backupMessage = if (langBn) "ফাইল পড়া যায়নি" else "Couldn't read backup file"
+                }
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             nowMs = System.currentTimeMillis()
@@ -370,7 +451,19 @@ private fun TawakkulExpressiveApp() {
         TawakkulHaptics.forStatus(view, status)
         val key = "${dateKey}_${waqt.name}"
         prayerLog[key] = status
+        clearedKeys.remove(key)
         prefs.edit().putString("log_$key", status.displayEn).apply()
+        TawakkulBackup.saveSnapshot(context, prefs)
+        syncWidgets(context)
+    }
+
+    val clearPrayerStatus: (String, WaqtId) -> Unit = { dateKey, waqt ->
+        TawakkulHaptics.tick(view)
+        val key = "${dateKey}_${waqt.name}"
+        prayerLog.remove(key)
+        clearedKeys[key] = true
+        prefs.edit().putString("log_$key", TawakkulBackup.BLANK_SENTINEL).apply()
+        TawakkulBackup.saveSnapshot(context, prefs)
         syncWidgets(context)
     }
 
@@ -386,94 +479,17 @@ private fun TawakkulExpressiveApp() {
             isProhibited = previewPhase == null && active.prohibited != null,
             langBn = langBn
         ) {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.background,
-                bottomBar = {
-                    // Solid clean background container around the floating nav pill so zero content bleeds/hides underneath
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background)
-                            .navigationBarsPadding()
-                            .padding(top = 8.dp, bottom = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            shape = CircleShape,
-                            shadowElevation = 6.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .wrapContentWidth()
-                                    .height(54.dp)
-                                    .padding(4.dp)
-                                    .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                listOf(
-                                    Triple(0, if (langBn) "আজ" else "Today", Icons.Outlined.Schedule),
-                                    Triple(1, if (langBn) "হিসাব" else "Tracker", Icons.Outlined.BarChart),
-                                    Triple(2, if (langBn) "কিবলা" else "Qibla", Icons.Outlined.Explore),
-                                    Triple(3, if (langBn) "সেটিংস" else "Settings", Icons.Outlined.Settings)
-                                ).forEach { (idx, label, icon) ->
-                                    val selected = tab == idx
-                                    val bg by animateColorAsState(
-                                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                                        label = "nav_bg"
-                                    )
-                                    val fg by animateColorAsState(
-                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-                                        label = "nav_fg"
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .height(46.dp)
-                                            .clip(CircleShape)
-                                            .background(bg)
-                                            .noRippleClickable {
-                                                if (!selected) {
-                                                    TawakkulHaptics.tick(view)
-                                                    tab = idx
-                                                }
-                                            }
-                                            .padding(horizontal = if (selected) 16.dp else 13.dp),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
-                                        AnimatedVisibility(
-                                            visible = selected,
-                                            enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-                                            exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
-                                        ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Spacer(Modifier.width(7.dp))
-                                                Text(
-                                                    text = label,
-                                                    color = fg,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            ) { innerPadding ->
-                // Content strictly respects innerPadding so NOTHING is hidden behind the status bar or nav pill!
+            // Edge-to-edge Box so scrollable content flows visibly behind, around, and underneath the floating pill
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+            ) {
                 AnimatedContent(
                     targetState = tab,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .statusBarsPadding()
                         .padding(horizontal = 16.dp),
                     label = "expressive_tabs"
                 ) { currentTab ->
@@ -481,7 +497,8 @@ private fun TawakkulExpressiveApp() {
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(top = 8.dp, bottom = 16.dp),
+                            .padding(top = 8.dp, bottom = 104.dp)
+                            .navigationBarsPadding(),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         when (currentTab) {
@@ -493,7 +510,9 @@ private fun TawakkulExpressiveApp() {
                                 langBn = langBn,
                                 darkTheme = darkTheme,
                                 prayerLog = prayerLog,
+                                clearedKeys = clearedKeys,
                                 onSetStatus = { w, s -> setPrayerStatus(schedule.dateKey, w, s) },
+                                onClearStatus = { w -> clearPrayerStatus(schedule.dateKey, w) },
                                 onOpenSettings = { tab = 3 }
                             )
 
@@ -503,7 +522,10 @@ private fun TawakkulExpressiveApp() {
                                 langBn = langBn,
                                 darkTheme = darkTheme,
                                 prayerLog = prayerLog,
-                                onSetStatus = setPrayerStatus
+                                trackingStartDate = trackingStartDate,
+                                clearedKeys = clearedKeys,
+                                onSetStatus = setPrayerStatus,
+                                onClearStatus = clearPrayerStatus
                             )
 
                             2 -> ExpressiveQiblaScreen(
@@ -546,6 +568,7 @@ private fun TawakkulExpressiveApp() {
                                         .putFloat("lng", city.lng.toFloat())
                                         .putString("location_mode", "manual")
                                         .apply()
+                                    TawakkulBackup.saveSnapshot(context, prefs)
                                     syncWidgets(context)
                                 },
                                 onRequestGps = {
@@ -562,12 +585,14 @@ private fun TawakkulExpressiveApp() {
                                 onCalcMethod = {
                                     calcMethod = it
                                     prefs.edit().putString("calc_method", it.name).apply()
+                                    TawakkulBackup.saveSnapshot(context, prefs)
                                     syncWidgets(context)
                                 },
                                 madhab = madhab,
                                 onMadhab = {
                                     madhab = it
                                     prefs.edit().putString("madhab", it.name).apply()
+                                    TawakkulBackup.saveSnapshot(context, prefs)
                                     syncWidgets(context)
                                 },
                                 reminderMinutes = reminderMinutes,
@@ -668,6 +693,7 @@ private fun TawakkulExpressiveApp() {
                                             downloadedApkFile = apkFile
                                             updateState = UpdateUiState.READY
                                             downloadFraction = 1f
+                                            TawakkulBackup.saveSnapshot(context, prefs)
                                             TawakkulHaptics.confirm(view)
                                             val launched = GitHubUpdater.installApk(context, apkFile)
                                             if (!launched) {
@@ -686,6 +712,7 @@ private fun TawakkulExpressiveApp() {
                                 },
                                 onInstallUpdate = {
                                     val file = downloadedApkFile ?: return@ExpressiveSettingsScreen
+                                    TawakkulBackup.saveSnapshot(context, prefs)
                                     val launched = GitHubUpdater.installApk(context, file)
                                     if (!launched) {
                                         updateMessage = if (langBn) {
@@ -694,8 +721,88 @@ private fun TawakkulExpressiveApp() {
                                             "Allow app installs, then tap Install update"
                                         }
                                     }
+                                },
+                                backupMessage = backupMessage,
+                                onExportBackup = {
+                                    exportBackupLauncher.launch("tawakkul-backup-$initialTodayKey.json")
+                                },
+                                onRestoreBackup = {
+                                    importBackupLauncher.launch(arrayOf("application/json", "*/*"))
                                 }
                             )
+                        }
+                    }
+                }
+
+                // Standalone floating pill with zero opaque outer bar — content shows around & below it
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+                    shape = CircleShape,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .wrapContentWidth()
+                            .height(54.dp)
+                            .padding(4.dp)
+                            .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            Triple(0, if (langBn) "আজ" else "Today", Icons.Outlined.Schedule),
+                            Triple(1, if (langBn) "হিসাব" else "Tracker", Icons.Outlined.BarChart),
+                            Triple(2, if (langBn) "কিবলা" else "Qibla", Icons.Outlined.Explore),
+                            Triple(3, if (langBn) "সেটিংস" else "Settings", Icons.Outlined.Settings)
+                        ).forEach { (idx, label, icon) ->
+                            val selected = tab == idx
+                            val bg by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "nav_bg"
+                            )
+                            val fg by animateColorAsState(
+                                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                                label = "nav_fg"
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .height(46.dp)
+                                    .clip(CircleShape)
+                                    .background(bg)
+                                    .noRippleClickable {
+                                        if (!selected) {
+                                            TawakkulHaptics.tick(view)
+                                            tab = idx
+                                        }
+                                    }
+                                    .padding(horizontal = if (selected) 16.dp else 13.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
+                                AnimatedVisibility(
+                                    visible = selected,
+                                    enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                                    exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(Modifier.width(7.dp))
+                                        Text(
+                                            text = label,
+                                            color = fg,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -714,7 +821,9 @@ private fun ExpressiveTodayScreen(
     langBn: Boolean,
     darkTheme: Boolean,
     prayerLog: Map<String, PrayerStatus>,
+    clearedKeys: Map<String, Boolean>,
     onSetStatus: (WaqtId, PrayerStatus) -> Unit,
+    onClearStatus: (WaqtId) -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val view = LocalView.current
@@ -1057,8 +1166,10 @@ private fun ExpressiveTodayScreen(
                 val isLast = idx == WaqtId.entries.lastIndex
                 val isCurrent = waqt == active.waqt
                 val isExpanded = expandedWaqt == waqt
-                val explicit = prayerLog["${schedule.dateKey}_${waqt.name}"]
-                val eff = explicit ?: if (PrayerEngine.isWaqtEnded(waqt, nowMs, schedule)) PrayerStatus.MISSED else null
+                val key = "${schedule.dateKey}_${waqt.name}"
+                val explicit = prayerLog[key]
+                val isCleared = clearedKeys[key] == true
+                val eff = explicit ?: if (isCleared) null else if (PrayerEngine.isWaqtEnded(waqt, nowMs, schedule)) PrayerStatus.MISSED else null
 
                 val shape = if (isExpanded) RoundedCornerShape(26.dp)
                 else RoundedCornerShape(
@@ -1174,7 +1285,10 @@ private fun ExpressiveTodayScreen(
                                             .height(40.dp)
                                             .clip(if (selected) RoundedCornerShape(14.dp) else CircleShape)
                                             .background(bg)
-                                            .noRippleClickable { onSetStatus(waqt, st) },
+                                            .noRippleCombinedClickable(
+                                                onClick = { onSetStatus(waqt, st) },
+                                                onLongClick = { onClearStatus(waqt) }
+                                            ),
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {

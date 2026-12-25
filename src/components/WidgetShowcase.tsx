@@ -111,7 +111,9 @@ export function WidgetShowcase({
   };
 
   const getEff = (w: WaqtId): PrayerStatus | null => {
-    if (todayLog[w]) return todayLog[w]!;
+    const v = todayLog[w];
+    if (v === 'in_time' || v === 'qaza' || v === 'missed') return v;
+    if (v === 'blank') return null;
     if (isWaqtEnded(w, now, schedule)) return 'missed';
     return null;
   };

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { BellRing, Check, Download, LocateFixed, RefreshCw, Sparkles } from 'lucide-react';
+import { BellRing, Check, Download, LocateFixed, RefreshCw, Shield, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { NOTIFICATION_TONES, haptics, playNotificationPreview } from '../lib/audio';
 import type { TranslationPack } from '../lib/i18n';
@@ -28,6 +28,8 @@ interface PhoneSettingsProps {
   onUpdate: (patch: Partial<UserSettings>) => void;
   onNotify: (msg: string) => void;
   onPreviewNotification: () => void;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
 }
 
 export function PhoneSettings({
@@ -36,6 +38,8 @@ export function PhoneSettings({
   onUpdate,
   onNotify,
   onPreviewNotification,
+  onExportBackup,
+  onImportBackup,
 }: PhoneSettingsProps) {
   const lang: LanguageId = settings.language;
   const [cityQuery, setCityQuery] = useState('');
@@ -47,6 +51,7 @@ export function PhoneSettings({
   const [downloadPct, setDownloadPct] = useState(0);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const dlTimerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -597,6 +602,44 @@ export function PhoneSettings({
             </button>
           )}
           {updateState === 'checking' ? <ContainedLoader size={36} /> : null}
+        </div>
+      </section>
+
+      {/* Data & Backup (Failsafe persistence + Export/Restore JSON) */}
+      <section className="rounded-[28px] p-4 m3-tonal-high space-y-2.5">
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-bold m3-text-muted">{t.settings.dataBackup}</p>
+          <Shield className="h-4 w-4 m3-text-primary" />
+        </div>
+        <p className="text-[11px] m3-text-muted">{t.settings.backupNote}</p>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onImportBackup(file);
+            e.target.value = '';
+          }}
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onExportBackup}
+            className="flex h-10 items-center justify-center gap-1.5 rounded-full text-xs font-bold m3-primary-container-block cursor-pointer active:scale-95 transition-transform"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{t.settings.exportBackup}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="flex h-10 items-center justify-center gap-1.5 rounded-full text-xs font-bold m3-tonal-low cursor-pointer active:scale-95 transition-transform"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>{t.settings.restoreBackup}</span>
+          </button>
         </div>
       </section>
     </div>

@@ -40,6 +40,7 @@ interface PhoneTodayProps {
   isDark: boolean;
   t: TranslationPack;
   onSetStatus: (dateKey: string, waqt: WaqtId, status: PrayerStatus) => void;
+  onClearStatus: (dateKey: string, waqt: WaqtId) => void;
   onOpenSettings: () => void;
 }
 
@@ -83,6 +84,7 @@ export function PhoneToday({
   isDark,
   t,
   onSetStatus,
+  onClearStatus,
   onOpenSettings,
 }: PhoneTodayProps) {
   const lang: LanguageId = settings.language;
@@ -103,7 +105,9 @@ export function PhoneToday({
   };
 
   const getEffective = (waqt: WaqtId): PrayerStatus | null => {
-    if (todayLog[waqt]) return todayLog[waqt]!;
+    const v = todayLog[waqt];
+    if (v === 'in_time' || v === 'qaza' || v === 'missed') return v;
+    if (v === 'blank') return null;
     if (isWaqtEnded(waqt, now, schedule)) return 'missed';
     return null;
   };
@@ -313,6 +317,10 @@ export function PhoneToday({
                             animate={{ borderRadius: selected ? 14 : 999 }}
                             transition={M3_FAST_SPRING}
                             onClick={() => onSetStatus(schedule.dateKey, waqt, st)}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              onClearStatus(schedule.dateKey, waqt);
+                            }}
                             className="flex h-10 items-center justify-center gap-1 px-2 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                             style={
                               selected

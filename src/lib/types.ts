@@ -122,4 +122,4 @@ export interface CurrentWaqtInfo {
   prohibitedEndsAt: Date | null;
 }
 
-export type PrayerLog = Record<string, Partial<Record<WaqtId, PrayerStatus>>>;
+export type PrayerLog = Record<string, Partial<Record<WaqtId, PrayerStatus | 'blank'>>>;
