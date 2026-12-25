@@ -286,7 +286,59 @@ object PrayerEngine {
         return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
     }
 
+    fun isWaqtEnded(waqt: WaqtId, nowMs: Long, s: DailySchedule): Boolean = when (waqt) {
+        WaqtId.FAJR -> nowMs >= s.sunrise
+        WaqtId.DHUHR -> nowMs >= s.asr
+        WaqtId.ASR -> nowMs >= s.maghrib
+        WaqtId.MAGHRIB -> nowMs >= s.isha
+        WaqtId.ISHA -> nowMs >= s.nextFajr
+    }
+
+    fun solarArcRatio(nowMs: Long, s: DailySchedule): Pair<Float, Boolean> {
+        val isDay = nowMs in s.sunrise..s.maghrib
+        val ratio = if (isDay) {
+            ((nowMs - s.sunrise).toFloat() / (s.maghrib - s.sunrise).coerceAtLeast(1L)).coerceIn(0.02f, 0.98f)
+        } else {
+            val nightStart = if (nowMs >= s.maghrib) s.maghrib else s.maghrib - 86_400_000L
+            val nightEnd = if (nowMs >= s.maghrib) s.nextFajr else s.sunrise
+            ((nowMs - nightStart).toFloat() / (nightEnd - nightStart).coerceAtLeast(1L)).coerceIn(0.04f, 0.96f)
+        }
+        return ratio to isDay
+    }
+
+    fun bnDigits(text: String): String {
+        val map = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+        return buildString(text.length) {
+            for (ch in text) append(if (ch in '0'..'9') map[ch - '0'] else ch)
+        }
+    }
+
+    fun formatTimeLocalized(ms: Long, langBn: Boolean): String {
+        val formatted = formatTime(ms)
+        return if (langBn) bnDigits(formatted) else formatted
+    }
+
+    fun formatHmsLocalized(ms: Long, langBn: Boolean): String {
+        val formatted = formatHms(ms)
+        return if (langBn) bnDigits(formatted) else formatted
+    }
+
+    data class CityPreset(val name: String, val country: String, val lat: Double, val lng: Double)
+
+    val cityPresets = listOf(
+        CityPreset("Dhaka", "BD", 23.8103, 90.4125),
+        CityPreset("Chittagong", "BD", 22.3569, 91.7832),
+        CityPreset("Sylhet", "BD", 24.8949, 91.8687),
+        CityPreset("Makkah", "SA", 21.4225, 39.8262),
+        CityPreset("Madinah", "SA", 24.4672, 39.6111),
+        CityPreset("Istanbul", "TR", 41.0082, 28.9784),
+        CityPreset("Kuala Lumpur", "MY", 3.1390, 101.6869),
+        CityPreset("London", "UK", 51.5072, -0.1276),
+        CityPreset("New York", "US", 40.7128, -74.0060)
+    )
+
     private data class Tuple6<A, B, C, D, E, F>(
         val a: A, val b: B, val c: C, val d: D, val e: E, val f: F
     )
 }
+
