@@ -65,6 +65,7 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.tawakkul.app.ACTION_MARK_PRAYER" />
+                <action android:name="com.tawakkul.app.ACTION_SELECT_WAQT" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
