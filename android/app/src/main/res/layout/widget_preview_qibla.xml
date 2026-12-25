@@ -39,11 +39,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:fontFamily="@font/plus_jakarta_sans_extrabold"
+                android:fontFamily="@font/bricolage_grotesque_extrabold"
                 android:fontFeatureSettings="tnum"
                 android:text="277°"
                 android:textColor="#FFFFD8EC"
-                android:textSize="26sp" />
+                android:textSize="27sp" />
 
             <TextView
                 android:layout_width="wrap_content"

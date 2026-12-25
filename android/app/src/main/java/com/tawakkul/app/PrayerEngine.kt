@@ -62,7 +62,17 @@ data class DailySchedule(
     val nextFajr: Long,
     val hijriDay: Int,
     val hijriMonth: Int,
-    val hijriYear: Int
+    val hijriYear: Int,
+    val isFriday: Boolean = false
+)
+
+data class SolarArcInfo(
+    val ratio: Float,
+    val isDay: Boolean,
+    val sunriseEndRatio: Float,
+    val zawalStartRatio: Float,
+    val zawalEndRatio: Float,
+    val sunsetStartRatio: Float
 )
 
 data class ActiveWaqtState(
@@ -222,9 +232,28 @@ object PrayerEngine {
             nextFajr = nextFajr,
             hijriDay = hDay,
             hijriMonth = hMonth,
-            hijriYear = hYear
+            hijriYear = hYear,
+            isFriday = cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
         )
     }
+
+    /** Returns "Jumma" / "জুমুআ" for Dhuhr on Fridays. */
+    fun waqtLabel(waqt: WaqtId, isFriday: Boolean, langBn: Boolean): String =
+        if (waqt == WaqtId.DHUHR && isFriday) {
+            if (langBn) "জুমুআ" else "Jumma"
+        } else {
+            if (langBn) waqt.displayBn else waqt.displayEn
+        }
+
+    fun waqtShortLabel(waqt: WaqtId, isFriday: Boolean, langBn: Boolean): String =
+        waqtLabel(waqt, isFriday, langBn).take(3)
+
+    /** Returns true if a yyyy-MM-dd key falls on a Friday. */
+    fun isDateKeyFriday(dateKey: String): Boolean = runCatching {
+        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateKey) ?: return false
+        val c = Calendar.getInstance().apply { time = parsed }
+        c.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+    }.getOrDefault(false)
 
     fun activeState(nowMs: Long, s: DailySchedule): ActiveWaqtState {
         val prohibited = when {
@@ -295,16 +324,45 @@ object PrayerEngine {
         WaqtId.ISHA -> nowMs >= s.nextFajr
     }
 
-    fun solarArcRatio(nowMs: Long, s: DailySchedule): Pair<Float, Boolean> {
+    fun solarArcInfo(nowMs: Long, s: DailySchedule): SolarArcInfo {
         val isDay = nowMs in s.sunrise..s.maghrib
+        val daySpan = (s.maghrib - s.sunrise).coerceAtLeast(1L).toFloat()
+        val sunriseEndRatio = ((15 * 60_000L) / daySpan).coerceIn(0.02f, 0.14f)
+        val zawalStartRatio = ((s.zawalStart - s.sunrise) / daySpan).coerceIn(0.30f, 0.70f)
+        val zawalEndRatio = ((s.dhuhr - s.sunrise) / daySpan).coerceIn(zawalStartRatio + 0.025f, 0.76f)
+        val sunsetStartRatio = ((s.sunsetStart - s.sunrise) / daySpan).coerceIn(0.86f, 0.98f)
         val ratio = if (isDay) {
-            ((nowMs - s.sunrise).toFloat() / (s.maghrib - s.sunrise).coerceAtLeast(1L)).coerceIn(0.02f, 0.98f)
+            ((nowMs - s.sunrise).toFloat() / daySpan).coerceIn(0.02f, 0.98f)
         } else {
             val nightStart = if (nowMs >= s.maghrib) s.maghrib else s.maghrib - 86_400_000L
             val nightEnd = if (nowMs >= s.maghrib) s.nextFajr else s.sunrise
             ((nowMs - nightStart).toFloat() / (nightEnd - nightStart).coerceAtLeast(1L)).coerceIn(0.04f, 0.96f)
         }
-        return ratio to isDay
+        return SolarArcInfo(
+            ratio = ratio,
+            isDay = isDay,
+            sunriseEndRatio = sunriseEndRatio,
+            zawalStartRatio = zawalStartRatio,
+            zawalEndRatio = zawalEndRatio,
+            sunsetStartRatio = sunsetStartRatio
+        )
+    }
+
+    /** Returns the next prayer/prohibited boundary timestamp strictly after nowMs for exact widget updates. */
+    fun nextBoundaryMs(nowMs: Long, s: DailySchedule): Long {
+        val candidates = listOf(
+            s.fajr,
+            s.sunrise,
+            s.sunrise + 15 * 60_000L,
+            s.zawalStart,
+            s.dhuhr,
+            s.asr,
+            s.sunsetStart,
+            s.maghrib,
+            s.isha,
+            s.nextFajr
+        )
+        return candidates.firstOrNull { it > nowMs + 1_000L } ?: (nowMs + 15 * 60_000L)
     }
 
     fun bnDigits(text: String): String {

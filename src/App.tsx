@@ -7,7 +7,7 @@ import { PhoneSettings } from './components/PhoneSettings';
 import { PhoneToday } from './components/PhoneToday';
 import { PhoneTracker } from './components/PhoneTracker';
 import { WidgetShowcase } from './components/WidgetShowcase';
-import { playNotificationPreview, triggerHaptic } from './lib/audio';
+import { haptics, playNotificationPreview } from './lib/audio';
 import { TRANSLATIONS } from './lib/i18n';
 import {
   CITY_PRESETS,
@@ -15,6 +15,7 @@ import {
   formatNumber,
   getCurrentWaqtInfo,
   getSceneDate,
+  getWaqtLabel,
 } from './lib/prayerEngine';
 import { applyPaletteToRoot, resolveActivePalette } from './lib/themes';
 import type {
@@ -45,7 +46,6 @@ const DEFAULT_SETTINGS: UserSettings = {
   reminderMode: 'sound',
   notificationTone: 'chime',
   respectRingerState: true,
-  githubRepo: '',
   currentVersion: '1.0.0',
   simulateProhibited: false,
   simulateRinger: 'normal',
@@ -178,13 +178,13 @@ export default function App() {
   }, []);
 
   const updateSettings = useCallback((patch: Partial<UserSettings>) => {
-    triggerHaptic(10);
+    haptics.segment();
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
   const setStatus = useCallback(
     (dateKey: string, waqt: WaqtId, status: PrayerStatus) => {
-      triggerHaptic(status === 'in_time' ? [12, 22, 12] : 14);
+      haptics.forStatus(status);
       setPrayerLog((prev) => ({
         ...prev,
         [dateKey]: {
@@ -192,9 +192,10 @@ export default function App() {
           [waqt]: status,
         },
       }));
-      notify(`${t.waqts[waqt]} · ${t.statuses[status]}`);
+      const name = getWaqtLabel(waqt, baseSchedule.isFriday, t.waqts, t.jumma);
+      notify(`${name} · ${t.statuses[status]}`);
     },
-    [notify, t]
+    [notify, t, baseSchedule.isFriday]
   );
 
   const previewNotification = useCallback(() => {
@@ -204,14 +205,15 @@ export default function App() {
       settings.respectRingerState,
       settings.simulateRinger
     );
-    const title = `${t.waqts[current.activeWaqt]} ending in ${formatNumber(settings.reminderMinutesBefore, settings.language)} min`;
+    const activeName = getWaqtLabel(current.activeWaqt, baseSchedule.isFriday, t.waqts, t.jumma);
+    const title = `${activeName} ending in ${formatNumber(settings.reminderMinutesBefore, settings.language)} min`;
     const body =
       settings.language === 'bn'
         ? 'সময় শেষ হওয়ার আগে নামাজ আদায় করুন।'
         : 'Take a quiet moment to complete your prayer.';
     setNotifBanner({ title, body });
     window.setTimeout(() => setNotifBanner(null), 3800);
-  }, [settings, current.activeWaqt, t]);
+  }, [settings, current.activeWaqt, baseSchedule.isFriday, t]);
 
   const statusClock = `${formatNumber(effectiveNow.getHours() % 12 || 12, settings.language)}:${formatNumber(String(effectiveNow.getMinutes()).padStart(2, '0'), settings.language)}`;
 
@@ -312,6 +314,7 @@ export default function App() {
                             current={current}
                             settings={settings}
                             log={prayerLog}
+                            isDark={isDark}
                             t={t}
                             onSetStatus={setStatus}
                             onOpenSettings={() => setTab('settings')}
@@ -350,14 +353,16 @@ export default function App() {
                     </AnimatePresence>
                   </div>
 
-                  {/* Clean Bottom Bar Holding Compact Icons-Only Floating Pill Navigation */}
+                  {/* M3 Expressive Floating Pill Navigation (inactive icon-only, active expanding pill with label) */}
                   <div
                     className="relative z-20 flex shrink-0 flex-col items-center pt-2 pb-4"
                     style={{ backgroundColor: 'var(--m3-surface)' }}
                   >
-                    <nav
+                    <motion.nav
+                      layout
+                      transition={M3_FAST_SPRING}
                       aria-label="Phone navigation"
-                      className="flex h-12 w-[248px] items-center justify-between rounded-full p-1 shadow-xl"
+                      className="flex h-[54px] items-center gap-1 rounded-full p-1 shadow-xl"
                       style={{ backgroundColor: 'var(--m3-surface-container-highest)' }}
                     >
                       {navItems.map((item) => {
@@ -366,15 +371,21 @@ export default function App() {
                         return (
                           <motion.button
                             key={item.id}
+                            layout
                             type="button"
-                            whileTap={{ scale: 0.9 }}
+                            whileTap={{ scale: 0.93 }}
+                            transition={M3_FAST_SPRING}
                             onClick={() => {
-                              triggerHaptic(8);
-                              setTab(item.id);
+                              if (!active) {
+                                haptics.tick();
+                                setTab(item.id);
+                              }
                             }}
                             aria-label={item.label}
                             title={item.label}
-                            className="relative flex h-10 flex-1 items-center justify-center rounded-full cursor-pointer"
+                            className={`relative flex h-[46px] items-center justify-center rounded-full cursor-pointer whitespace-nowrap ${
+                              active ? 'px-4' : 'w-[46px]'
+                            }`}
                             style={{
                               color: active
                                 ? 'var(--m3-on-primary)'
@@ -390,10 +401,24 @@ export default function App() {
                               />
                             ) : null}
                             <Icon className="relative z-10 h-5 w-5 shrink-0" />
+                            <AnimatePresence initial={false} mode="popLayout">
+                              {active ? (
+                                <motion.span
+                                  key={`${item.id}-label`}
+                                  initial={{ opacity: 0, width: 0, marginLeft: 0 }}
+                                  animate={{ opacity: 1, width: 'auto', marginLeft: 7 }}
+                                  exit={{ opacity: 0, width: 0, marginLeft: 0 }}
+                                  transition={M3_FAST_SPRING}
+                                  className="relative z-10 overflow-hidden text-xs font-bold leading-none"
+                                >
+                                  {item.label}
+                                </motion.span>
+                              ) : null}
+                            </AnimatePresence>
                           </motion.button>
                         );
                       })}
-                    </nav>
+                    </motion.nav>
                   </div>
 
                   {/* Pixel 8a Gesture Handle */}

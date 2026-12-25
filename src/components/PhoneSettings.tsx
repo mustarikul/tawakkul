@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
-import { BellRing, Check, ExternalLink, LocateFixed, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
-import { NOTIFICATION_TONES, playNotificationPreview } from '../lib/audio';
+import { BellRing, Check, Download, LocateFixed, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { NOTIFICATION_TONES, haptics, playNotificationPreview } from '../lib/audio';
 import type { TranslationPack } from '../lib/i18n';
 import { CALCULATION_METHODS, CITY_PRESETS, formatNumber } from '../lib/prayerEngine';
 import { CUSTOM_PALETTES, PRAYER_PHASE_PALETTES } from '../lib/themes';
@@ -17,7 +17,10 @@ import type {
   ThemeMode,
   UserSettings,
 } from '../lib/types';
-import { ContainedLoader, M3_FAST_SPRING } from './ExpressiveShapes';
+import { ContainedLoader, M3_FAST_SPRING, WavyLinearBar } from './ExpressiveShapes';
+
+const RELEASE_REPO = 'mustarikul/tawakkul';
+type UpdateState = 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'up_to_date' | 'error';
 
 interface PhoneSettingsProps {
   settings: UserSettings;
@@ -36,8 +39,22 @@ export function PhoneSettings({
 }: PhoneSettingsProps) {
   const lang: LanguageId = settings.language;
   const [cityQuery, setCityQuery] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [releaseInfo, setReleaseInfo] = useState<{ msg: string; url?: string } | null>(null);
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [updateState, setUpdateState] = useState<UpdateState>('idle');
+  const [updateTag, setUpdateTag] = useState<string | null>(null);
+  const [updateNotes, setUpdateNotes] = useState<string | null>(null);
+  const [updateSizeMb, setUpdateSizeMb] = useState<number>(18.4);
+  const [downloadPct, setDownloadPct] = useState(0);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const dlTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (dlTimerRef.current) window.clearInterval(dlTimerRef.current);
+    };
+  }, []);
+
+  const isGpsActive = settings.locationMode === 'auto' || settings.selectedCity.id === 'gps';
 
   const cities = CITY_PRESETS.filter(
     (c) =>
@@ -46,14 +63,18 @@ export function PhoneSettings({
   );
 
   const detectGps = () => {
+    haptics.press();
     if (!('geolocation' in navigator)) {
       onNotify('GPS unavailable here.');
       return;
     }
+    setGpsBusy(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(4));
-        const lng = Number(pos.coords.longitude.toFixed(4));
+        setGpsBusy(false);
+        const lat = Number(pos.coords.latitude.toFixed(2));
+        const lng = Number(pos.coords.longitude.toFixed(2));
+        haptics.confirm();
         onUpdate({
           locationMode: 'auto',
           selectedCity: {
@@ -67,47 +88,76 @@ export function PhoneSettings({
         });
         onNotify(`GPS set: ${lat}, ${lng}`);
       },
-      () => onNotify('Permission denied — choose city below.')
+      () => {
+        setGpsBusy(false);
+        haptics.reject();
+        onNotify('Permission denied — choose city below.');
+      },
+      { enableHighAccuracy: false, maximumAge: 60_000, timeout: 10_000 }
     );
   };
 
   const checkUpdates = async () => {
-    const repo = settings.githubRepo.trim();
-    if (!repo.includes('/')) {
-      setReleaseInfo({ msg: 'Set repo as owner/repo first.' });
-      return;
-    }
-    setChecking(true);
-    setReleaseInfo(null);
+    haptics.press();
+    setUpdateState('checking');
+    setUpdateMessage(lang === 'bn' ? 'নতুন ভার্সন খোঁজা হচ্ছে…' : 'Checking for new releases…');
     try {
-      const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      const r = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, {
         headers: { Accept: 'application/vnd.github+json' },
       });
       if (!r.ok) {
-        setReleaseInfo({
-          msg: r.status === 404 ? 'No releases published yet.' : `GitHub returned ${r.status}.`,
-        });
+        setUpdateState('error');
+        setUpdateMessage(r.status === 404 ? 'No releases published yet.' : `GitHub returned ${r.status}.`);
         return;
       }
       const json = (await r.json()) as {
         tag_name?: string;
-        html_url?: string;
-        assets?: Array<{ name: string; browser_download_url: string }>;
+        body?: string;
+        assets?: Array<{ name: string; size?: number }>;
       };
-      const tag = json.tag_name || 'v1.0.0';
+      const tag = json.tag_name || `v${settings.currentVersion}`;
       const apk = json.assets?.find((a) => a.name.toLowerCase().endsWith('.apk'));
-      setReleaseInfo({
-        msg:
-          tag.replace(/^v/, '') !== settings.currentVersion.replace(/^v/, '')
-            ? `${t.settings.updateAvailable} (${tag})`
-            : `${t.settings.upToDate} (${tag})`,
-        url: apk?.browser_download_url || json.html_url,
-      });
+      const mb = apk?.size ? Number((apk.size / (1024 * 1024)).toFixed(1)) : 18.4;
+      setUpdateTag(tag);
+      setUpdateNotes((json.body || '').trim().slice(0, 140) || null);
+      setUpdateSizeMb(mb);
+      const isNewer = tag.replace(/^v/i, '') !== settings.currentVersion.replace(/^v/i, '');
+      if (isNewer) {
+        haptics.confirm();
+        setUpdateState('available');
+        setUpdateMessage(null);
+      } else {
+        setUpdateState('up_to_date');
+        setUpdateMessage(
+          lang === 'bn'
+            ? `আপনি সর্বশেষ ভার্সনে (${tag}) আছেন`
+            : `You're on the latest version (${tag})`
+        );
+      }
     } catch {
-      setReleaseInfo({ msg: 'Unable to reach GitHub API.' });
-    } finally {
-      setChecking(false);
+      haptics.reject();
+      setUpdateState('error');
+      setUpdateMessage(lang === 'bn' ? 'চেক করা যায়নি' : 'Unable to check right now.');
     }
+  };
+
+  const startDownloadPreview = () => {
+    haptics.press();
+    if (dlTimerRef.current) window.clearInterval(dlTimerRef.current);
+    setUpdateState('downloading');
+    setDownloadPct(0.06);
+    setUpdateMessage(null);
+    dlTimerRef.current = window.setInterval(() => {
+      setDownloadPct((prev) => {
+        const next = Math.min(1, prev + 0.14);
+        if (next >= 1) {
+          if (dlTimerRef.current) window.clearInterval(dlTimerRef.current);
+          haptics.confirm();
+          setUpdateState('ready');
+        }
+        return next;
+      });
+    }, 180);
   };
 
   return (
@@ -261,14 +311,31 @@ export function PhoneSettings({
       {/* Location, Method & Madhab */}
       <section className="rounded-[28px] p-4 m3-tonal-high space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-bold m3-text-muted">{t.settings.location}</p>
+          <div className="min-w-0">
+            <p className="text-xs font-bold m3-text-muted">{t.settings.location}</p>
+            <p className="text-[11px] font-semibold truncate">
+              {isGpsActive
+                ? `${lang === 'bn' ? 'স্বয়ংক্রিয় · ' : 'Auto · '}${settings.selectedCity.name}`
+                : settings.selectedCity.name}
+            </p>
+          </div>
           <button
             type="button"
             onClick={detectGps}
-            className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px] font-bold m3-primary-block cursor-pointer"
+            disabled={gpsBusy}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-60"
+            style={
+              isGpsActive
+                ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
+                : {
+                    backgroundColor: 'var(--m3-surface-container-low)',
+                    color: 'var(--m3-on-surface)',
+                    border: '1px solid color-mix(in srgb, var(--m3-on-surface) 16%, transparent)',
+                  }
+            }
           >
-            <LocateFixed className="h-3 w-3" />
-            <span>GPS</span>
+            <LocateFixed className="h-3.5 w-3.5" />
+            <span>{gpsBusy ? '…' : isGpsActive ? t.settings.gpsActive : t.settings.useGps}</span>
           </button>
         </div>
         <input
@@ -279,21 +346,24 @@ export function PhoneSettings({
           className="h-10 w-full rounded-2xl px-3.5 text-xs outline-none m3-tonal-low"
         />
         <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto no-scrollbar">
-          {cities.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => onUpdate({ locationMode: 'manual', selectedCity: c })}
-              className="rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer"
-              style={
-                settings.selectedCity.id === c.id
-                  ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                  : { backgroundColor: 'var(--m3-surface-container-low)' }
-              }
-            >
-              {c.name}
-            </button>
-          ))}
+          {cities.map((c) => {
+            const active = !isGpsActive && settings.selectedCity.id === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => onUpdate({ locationMode: 'manual', selectedCity: c })}
+                className="rounded-full px-3 py-1.5 text-[11px] font-bold cursor-pointer"
+                style={
+                  active
+                    ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
+                    : { backgroundColor: 'var(--m3-surface-container-low)' }
+                }
+              >
+                {c.name}
+              </button>
+            );
+          })}
         </div>
 
         <select
@@ -414,46 +484,120 @@ export function PhoneSettings({
         </button>
       </section>
 
-      {/* GitHub Releases Updater */}
-      <section className="rounded-[28px] p-4 m3-tonal-high space-y-2.5">
+      {/* App Updates (hardcoded repo, M3 Expressive in-app download progress) */}
+      <section className="rounded-[28px] p-4 m3-tonal-high space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-xs font-bold m3-text-muted">{t.settings.updates}</p>
-          <span className="font-mono-num text-[11px] m3-text-muted">v{settings.currentVersion}</span>
+          <span className="font-mono-num text-[11px] font-bold m3-text-muted">
+            v{settings.currentVersion}
+          </span>
         </div>
-        <input
-          type="text"
-          value={settings.githubRepo}
-          onChange={(e) => onUpdate({ githubRepo: e.target.value })}
-          placeholder="owner/tawakkul"
-          className="h-10 w-full rounded-2xl px-3.5 font-mono-num text-xs outline-none m3-tonal-low"
-        />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={checkUpdates}
-            disabled={checking}
-            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-xs font-bold m3-primary-block cursor-pointer disabled:opacity-60"
+
+        {(updateState === 'available' || updateState === 'downloading' || updateState === 'ready') && updateTag ? (
+          <div
+            className="rounded-[22px] p-3.5 space-y-2.5"
+            style={{
+              backgroundColor: 'var(--m3-primary-container)',
+              color: 'var(--m3-on-primary-container)',
+            }}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span>{t.settings.checkUpdates}</span>
-          </button>
-          {checking ? <ContainedLoader size={36} /> : null}
-        </div>
-        {releaseInfo ? (
-          <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
-            <span className="truncate">{releaseInfo.msg}</span>
-            {releaseInfo.url ? (
-              <a
-                href={releaseInfo.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-bold m3-text-primary shrink-0"
-              >
-                APK <ExternalLink className="h-3 w-3" />
-              </a>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+                  style={{ backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-display text-xs font-extrabold truncate">
+                    {updateTag} {lang === 'bn' ? 'প্রস্তুত' : 'available'}
+                  </p>
+                  <p className="font-mono-num text-[10px] opacity-80">{updateSizeMb} MB</p>
+                </div>
+              </div>
+              {updateState === 'downloading' ? (
+                <span className="font-mono-num text-xs font-extrabold">
+                  {Math.round(downloadPct * 100)}%
+                </span>
+              ) : null}
+            </div>
+
+            {updateNotes && updateState === 'available' ? (
+              <p className="text-[11px] opacity-85 line-clamp-2">{updateNotes}</p>
+            ) : null}
+
+            {updateState === 'downloading' ? (
+              <div className="space-y-1">
+                <WavyLinearBar progress={downloadPct} height={20} color="var(--m3-primary)" />
+                <p className="font-mono-num text-[10px] font-semibold opacity-80">
+                  {(downloadPct * updateSizeMb).toFixed(1)} / {updateSizeMb} MB
+                </p>
+              </div>
             ) : null}
           </div>
         ) : null}
+
+        {updateState === 'up_to_date' && updateMessage ? (
+          <div
+            className="flex items-center gap-2 rounded-2xl px-3 py-2 text-[11px] font-bold"
+            style={{
+              backgroundColor: 'var(--status-in-time-container)',
+              color: 'var(--status-in-time-on-container)',
+            }}
+          >
+            <Check className="h-3.5 w-3.5 shrink-0" />
+            <span>{updateMessage}</span>
+          </div>
+        ) : null}
+
+        {updateState === 'error' && updateMessage ? (
+          <p className="text-[11px] font-semibold" style={{ color: 'var(--status-missed)' }}>
+            {updateMessage}
+          </p>
+        ) : null}
+
+        <div className="flex items-center gap-2">
+          {updateState === 'available' ? (
+            <button
+              type="button"
+              onClick={startDownloadPreview}
+              className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-xs font-bold m3-primary-block cursor-pointer active:scale-95 transition-transform"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{t.settings.downloadUpdate}</span>
+            </button>
+          ) : updateState === 'ready' ? (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.confirm();
+                onNotify(`Installer opened for ${updateTag}`);
+              }}
+              className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+              style={{
+                backgroundColor: 'var(--status-in-time)',
+                color: 'var(--status-in-time-fg)',
+              }}
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>{t.settings.installUpdate}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={checkUpdates}
+              disabled={updateState === 'checking' || updateState === 'downloading'}
+              className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full text-xs font-bold m3-primary-block cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>
+                {updateState === 'downloading' ? t.settings.downloading : t.settings.checkUpdates}
+              </span>
+            </button>
+          )}
+          {updateState === 'checking' ? <ContainedLoader size={36} /> : null}
+        </div>
       </section>
     </div>
   );

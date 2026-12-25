@@ -227,7 +227,18 @@ export function calculateDailySchedule(
     iftar: new Date(maghrib.getTime()),
     nextFajr,
     hijri: gregorianToHijri(date),
+    isFriday: date.getDay() === 5,
   };
+}
+
+export function getWaqtLabel(
+  waqt: WaqtId,
+  isFriday: boolean,
+  waqts: Record<WaqtId, string>,
+  jummaLabel: string
+): string {
+  if (waqt === 'dhuhr' && isFriday) return jummaLabel;
+  return waqts[waqt];
 }
 
 export function getCurrentWaqtInfo(
@@ -448,20 +459,31 @@ export function getSceneDate(
 export function getSolarArcPosition(
   now: Date,
   schedule: DailyPrayerSchedule
-): { ratio: number; isDaytime: boolean; zawalStartRatio: number; zawalEndRatio: number } {
+): {
+  ratio: number;
+  isDaytime: boolean;
+  sunriseEndRatio: number;
+  zawalStartRatio: number;
+  zawalEndRatio: number;
+  sunsetStartRatio: number;
+} {
   const t = now.getTime();
   const rise = schedule.sunrise.getTime();
   const set = schedule.maghrib.getTime();
   const daySpan = Math.max(1, set - rise);
-  const zawalStartRatio = Math.max(0.05, Math.min(0.95, (schedule.zawalStart.getTime() - rise) / daySpan));
-  const zawalEndRatio = Math.max(zawalStartRatio + 0.02, Math.min(0.97, (schedule.dhuhr.getTime() - rise) / daySpan));
+  const sunriseEndRatio = Math.max(0.02, Math.min(0.14, (15 * 60_000) / daySpan));
+  const zawalStartRatio = Math.max(0.3, Math.min(0.7, (schedule.zawalStart.getTime() - rise) / daySpan));
+  const zawalEndRatio = Math.max(zawalStartRatio + 0.025, Math.min(0.76, (schedule.dhuhr.getTime() - rise) / daySpan));
+  const sunsetStartRatio = Math.max(0.86, Math.min(0.98, (schedule.sunsetStart.getTime() - rise) / daySpan));
 
   if (t >= rise && t <= set) {
     return {
-      ratio: Math.max(0, Math.min(1, (t - rise) / daySpan)),
+      ratio: Math.max(0.02, Math.min(0.98, (t - rise) / daySpan)),
       isDaytime: true,
+      sunriseEndRatio,
       zawalStartRatio,
       zawalEndRatio,
+      sunsetStartRatio,
     };
   }
 
@@ -470,10 +492,12 @@ export function getSolarArcPosition(
   const nightEnd = t > set ? schedule.nextFajr.getTime() : rise;
   const nightSpan = Math.max(1, nightEnd - nightStart);
   return {
-    ratio: Math.max(0, Math.min(1, (t - nightStart) / nightSpan)),
+    ratio: Math.max(0.04, Math.min(0.96, (t - nightStart) / nightSpan)),
     isDaytime: false,
+    sunriseEndRatio,
     zawalStartRatio,
     zawalEndRatio,
+    sunsetStartRatio,
   };
 }
 

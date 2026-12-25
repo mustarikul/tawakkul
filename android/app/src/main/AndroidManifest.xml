@@ -48,12 +48,20 @@
             android:name=".ReminderReceiver"
             android:exported="false" />
 
-        <!-- Re-schedule alarms on reboot -->
+        <!-- Exact prayer-boundary widget refresher -->
+        <receiver
+            android:name=".WidgetBoundaryReceiver"
+            android:exported="false" />
+
+        <!-- Re-schedule alarms and refresh widgets on reboot or clock changes -->
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
             </intent-filter>
         </receiver>
 

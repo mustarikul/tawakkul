@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
-import { formatDurationHMS, formatNumber, formatTime } from '../lib/prayerEngine';
+import { formatDurationHMS, formatNumber, formatTime, getWaqtLabel } from '../lib/prayerEngine';
 import type { CurrentWaqtInfo, LanguageId } from '../lib/types';
 
 export const M3_SPATIAL_SPRING = {
@@ -203,36 +203,66 @@ function CircularWavyRing({ progress }: { progress: number }) {
 export function CelestialSunArcDial({
   current,
   solar,
+  isFriday = false,
+  isDark = false,
   lang,
   t,
   onQuickLog,
 }: {
   current: CurrentWaqtInfo;
-  solar: { ratio: number; isDaytime: boolean; zawalStartRatio: number; zawalEndRatio: number };
+  solar: {
+    ratio: number;
+    isDaytime: boolean;
+    sunriseEndRatio: number;
+    zawalStartRatio: number;
+    zawalEndRatio: number;
+    sunsetStartRatio: number;
+  };
+  isFriday?: boolean;
+  isDark?: boolean;
   lang: LanguageId;
   t: TranslationPack;
   onQuickLog: () => void;
 }) {
   const isProhibited = Boolean(current.prohibited);
+  const activeTitle = getWaqtLabel(current.activeWaqt, isFriday, t.waqts, t.jumma);
+  const nextTitle = getWaqtLabel(current.nextWaqt, isFriday, t.waqts, t.jumma);
 
   const scallopPath = useMemo(
     () => buildScallopPath(100, 100, 96, 87, 12),
     []
   );
 
-  const arcX = (ratio: number) => 22 + ratio * 236;
-  const arcY = (ratio: number) => 62 - Math.sin(ratio * Math.PI) * 44;
-  const orbX = arcX(solar.ratio);
-  const orbY = arcY(solar.ratio);
-
-  const zawalPath = useMemo(() => {
+  // Exact quadratic Bézier curve B(t) = (1-t)²P0 + 2(1-t)tP1 + t²P2
+  // P0=(22,64), P1=(140,-28), P2=(258,64) → apexY = 0.5*64 + 0.5*(-28) = 18
+  const baseLineY = 64;
+  const ctrlY = -28;
+  const bezier = (r: number) => {
+    const u = 1 - r;
+    return {
+      x: u * u * 22 + 2 * u * r * 140 + r * r * 258,
+      y: u * u * baseLineY + 2 * u * r * ctrlY + r * r * baseLineY,
+    };
+  };
+  const subArcPath = (t0: number, t1: number, steps = 20) => {
     const pts: string[] = [];
-    for (let i = 0; i <= 12; i++) {
-      const r = solar.zawalStartRatio + (i / 12) * (solar.zawalEndRatio - solar.zawalStartRatio);
-      pts.push(`${i === 0 ? 'M' : 'L'} ${arcX(r).toFixed(1)} ${arcY(r).toFixed(1)}`);
+    for (let i = 0; i <= steps; i++) {
+      const pt = bezier(t0 + (t1 - t0) * (i / steps));
+      pts.push(`${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`);
     }
     return pts.join(' ');
-  }, [solar.zawalStartRatio, solar.zawalEndRatio]);
+  };
+
+  const orb = bezier(solar.ratio);
+  const prohibitedColor = isDark ? '#FF6B8A' : '#8C1533';
+
+  const dayProgressPath = useMemo(() => subArcPath(0, solar.ratio, 28), [solar.ratio]);
+  const sunrisePath = useMemo(() => subArcPath(0, solar.sunriseEndRatio, 10), [solar.sunriseEndRatio]);
+  const zawalPath = useMemo(
+    () => subArcPath(solar.zawalStartRatio, solar.zawalEndRatio, 14),
+    [solar.zawalStartRatio, solar.zawalEndRatio]
+  );
+  const sunsetPath = useMemo(() => subArcPath(solar.sunsetStartRatio, 1, 10), [solar.sunsetStartRatio]);
 
   return (
     <motion.section
@@ -253,7 +283,7 @@ export function CelestialSunArcDial({
           </span>
           <div>
             <p className="font-display text-lg font-extrabold leading-none">
-              {t.waqts[current.activeWaqt]}
+              {activeTitle}
             </p>
             <p className="text-[11px] font-medium opacity-80">
               {t.hero.endsAt} {formatTime(current.windowEnd, lang)}
@@ -272,46 +302,76 @@ export function CelestialSunArcDial({
         </span>
       </div>
 
-      {/* Live Celestial Solar Dome Arc */}
+      {/* Live Celestial Solar/Lunar Dome Arc — red prohibited zones appear ONLY in daytime */}
       <div className="relative z-10 mt-2">
-        <svg viewBox="0 0 280 72" className="w-full h-[60px] overflow-visible" aria-hidden="true">
+        <svg viewBox="0 0 280 74" className="w-full h-[70px] overflow-visible" aria-hidden="true">
           <line
-            x1="14"
-            y1="62"
-            x2="266"
-            y2="62"
+            x1="12"
+            y1={baseLineY}
+            x2="268"
+            y2={baseLineY}
             stroke="currentColor"
-            strokeOpacity="0.16"
+            strokeOpacity="0.2"
             strokeWidth="1.5"
             strokeDasharray="4 4"
           />
           <path
-            d="M 22 62 Q 140 -26 258 62"
+            d={`M 22 ${baseLineY} Q 140 ${ctrlY} 258 ${baseLineY}`}
             fill="none"
             stroke="currentColor"
-            strokeOpacity="0.22"
+            strokeOpacity="0.24"
             strokeWidth="3"
             strokeLinecap="round"
           />
-          <circle cx="26" cy="58" r="3.2" fill="#7B112B" />
-          <circle cx="254" cy="58" r="3.2" fill="#7B112B" />
-          <path
-            d={zawalPath}
-            fill="none"
-            stroke="#7B112B"
-            strokeWidth="5"
-            strokeLinecap="round"
-          />
-          <motion.g animate={{ x: orbX, y: orbY }} transition={M3_SPATIAL_SPRING}>
-            <circle r="13" fill="var(--m3-primary)" fillOpacity="0.22" />
-            <circle r="8" fill="var(--m3-primary)" />
-            {solar.isDaytime ? (
-              <circle r="3.4" fill="var(--m3-on-primary)" />
-            ) : (
+          {solar.isDaytime ? (
+            <>
               <path
-                d="M 1.4 -4 A 4 4 0 1 0 4.2 2.2 A 3.2 3.2 0 1 1 1.4 -4 Z"
-                fill="var(--m3-on-primary)"
+                d={dayProgressPath}
+                fill="none"
+                stroke="var(--m3-primary)"
+                strokeOpacity="0.5"
+                strokeWidth="3.2"
+                strokeLinecap="round"
               />
+              <path d={sunrisePath} fill="none" stroke={prohibitedColor} strokeWidth="5.2" strokeLinecap="round" />
+              <path d={zawalPath} fill="none" stroke={prohibitedColor} strokeWidth="5.2" strokeLinecap="round" />
+              <path d={sunsetPath} fill="none" stroke={prohibitedColor} strokeWidth="5.2" strokeLinecap="round" />
+            </>
+          ) : (
+            <>
+              <circle cx="62" cy="24" r="1.6" fill="currentColor" fillOpacity="0.42" />
+              <circle cx="118" cy="10" r="1.2" fill="currentColor" fillOpacity="0.38" />
+              <circle cx="202" cy="16" r="1.8" fill="currentColor" fillOpacity="0.45" />
+              <circle cx="235" cy="30" r="1.3" fill="currentColor" fillOpacity="0.35" />
+            </>
+          )}
+          <motion.g animate={{ x: orb.x, y: orb.y }} transition={M3_SPATIAL_SPRING}>
+            <circle r="15.5" fill="var(--m3-primary)" fillOpacity="0.24" />
+            <circle r="10" fill="var(--m3-primary)" />
+            {solar.isDaytime ? (
+              <>
+                {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => {
+                  const rad = (deg * Math.PI) / 180;
+                  return (
+                    <line
+                      key={deg}
+                      x1={(Math.cos(rad) * 5.1).toFixed(2)}
+                      y1={(Math.sin(rad) * 5.1).toFixed(2)}
+                      x2={(Math.cos(rad) * 7.0).toFixed(2)}
+                      y2={(Math.sin(rad) * 7.0).toFixed(2)}
+                      stroke="var(--m3-on-primary)"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    />
+                  );
+                })}
+                <circle r="3.5" fill="var(--m3-on-primary)" />
+              </>
+            ) : (
+              <>
+                <circle r="4.9" fill="var(--m3-on-primary)" />
+                <circle cx="2.4" cy="-1.5" r="4.1" fill="var(--m3-primary)" />
+              </>
             )}
           </motion.g>
         </svg>
@@ -329,7 +389,7 @@ export function CelestialSunArcDial({
           transition={M3_SPATIAL_SPRING}
           onClick={onQuickLog}
           className="absolute flex h-[156px] w-[156px] items-center justify-center cursor-pointer"
-          aria-label={`${t.hero.markNow} ${t.waqts[current.activeWaqt]}`}
+          aria-label={`${t.hero.markNow} ${activeTitle}`}
         >
           <svg
             viewBox="0 0 200 200"
@@ -349,7 +409,7 @@ export function CelestialSunArcDial({
               {formatDurationHMS(current.remainingMs, lang)}
             </span>
             <span className="mt-1.5 text-[10px] font-semibold opacity-90">
-              {t.hero.nextWaqt}: {t.waqts[current.nextWaqt]}
+              {t.hero.nextWaqt}: {nextTitle}
             </span>
           </div>
         </motion.button>

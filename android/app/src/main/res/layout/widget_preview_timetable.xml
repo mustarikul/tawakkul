@@ -59,7 +59,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="0dp"
                     android:layout_weight="1"
-                    android:fontFamily="@font/plus_jakarta_sans_extrabold"
+                    android:fontFamily="@font/bricolage_grotesque_extrabold"
                     android:gravity="bottom"
                     android:text="Isha"
                     android:textColor="#FF282661"
@@ -68,7 +68,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/plus_jakarta_sans_bold"
+                    android:fontFamily="@font/bricolage_grotesque_bold"
                     android:fontFeatureSettings="tnum"
                     android:text="6:38 PM"
                     android:textColor="#EE282661"
@@ -121,7 +121,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:fontFamily="@font/plus_jakarta_sans_bold"
+                                android:fontFamily="@font/bricolage_grotesque_bold"
                                 android:text="Fajr"
                                 android:textColor="#FFE4E1EA"
                                 android:textSize="12sp" />
@@ -176,7 +176,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:fontFamily="@font/plus_jakarta_sans_bold"
+                                android:fontFamily="@font/bricolage_grotesque_bold"
                                 android:text="Dhuhr"
                                 android:textColor="#FFE4E1EA"
                                 android:textSize="12sp" />
@@ -239,7 +239,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:fontFamily="@font/plus_jakarta_sans_bold"
+                                android:fontFamily="@font/bricolage_grotesque_bold"
                                 android:text="Asr"
                                 android:textColor="#FFE4E1EA"
                                 android:textSize="12sp" />
@@ -294,7 +294,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:fontFamily="@font/plus_jakarta_sans_bold"
+                                android:fontFamily="@font/bricolage_grotesque_bold"
                                 android:text="Maghrib"
                                 android:textColor="#FFE4E1EA"
                                 android:textSize="12sp" />

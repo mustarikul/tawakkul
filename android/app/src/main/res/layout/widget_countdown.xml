@@ -37,9 +37,9 @@
                     android:id="@+id/countdown_waqt_name"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/plus_jakarta_sans_bold"
+                    android:fontFamily="@font/bricolage_grotesque_extrabold"
                     android:text="Asr"
-                    android:textSize="18sp"
+                    android:textSize="19sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -63,15 +63,16 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
+        <!-- Native Android Chronometer ticks LIVE every second inside the launcher! -->
+        <Chronometer
             android:id="@+id/countdown_remaining"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:fontFamily="@font/plus_jakarta_sans_bold"
+            android:countDown="true"
+            android:fontFamily="@font/bricolage_grotesque_extrabold"
             android:fontFeatureSettings="tnum"
-            android:text="01:24:10"
-            android:textSize="30sp"
+            android:textSize="32sp"
             android:textStyle="bold" />
 
         <ImageView

@@ -48,11 +48,11 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:fontFamily="@font/plus_jakarta_sans_extrabold"
+                    android:fontFamily="@font/bricolage_grotesque_extrabold"
                     android:maxLines="1"
                     android:text="Isha"
                     android:textColor="#FFE4E1EA"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
 
                 <TextView
                     android:id="@+id/qt_subtitle"

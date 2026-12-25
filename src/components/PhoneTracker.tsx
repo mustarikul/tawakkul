@@ -2,10 +2,12 @@ import { motion } from 'framer-motion';
 import { Check, Clock3, Flame, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
+import { haptics } from '../lib/audio';
 import {
   WAQT_ORDER,
   formatDateKey,
   formatNumber,
+  getWaqtLabel,
   isWaqtEnded,
 } from '../lib/prayerEngine';
 import type {
@@ -97,7 +99,10 @@ export function PhoneTracker({
             <button
               key={d}
               type="button"
-              onClick={() => setDays(d)}
+              onClick={() => {
+                haptics.segment();
+                setDays(d);
+              }}
               className="relative h-8 rounded-full px-3 text-[11px] font-bold cursor-pointer whitespace-nowrap"
               style={{
                 color: days === d ? 'var(--m3-on-primary)' : 'var(--m3-on-surface)',
@@ -266,7 +271,7 @@ export function PhoneTracker({
                 }}
               >
                 <span className="font-display text-[10px] font-bold leading-none">
-                  {t.waqts[w].slice(0, 3)}
+                  {getWaqtLabel(w, schedule.isFriday, t.waqts, t.jumma).slice(0, 3)}
                 </span>
                 <span
                   className="flex h-6 w-6 items-center justify-center"

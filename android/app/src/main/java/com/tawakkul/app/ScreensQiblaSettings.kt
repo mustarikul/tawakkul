@@ -13,6 +13,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
@@ -44,6 +48,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -52,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +71,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +84,16 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+enum class UpdateUiState {
+    IDLE,
+    CHECKING,
+    AVAILABLE,
+    DOWNLOADING,
+    READY,
+    UP_TO_DATE,
+    ERROR
+}
 
 @Composable
 fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier {
@@ -96,10 +115,12 @@ fun ExpressiveQiblaScreen(
     darkTheme: Boolean
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val (bearing, distance) = remember(lat, lng) { PrayerEngine.calculateQibla(lat, lng) }
     var sensorAzimuth by remember { mutableFloatStateOf(0f) }
     var hasSensor by remember { mutableStateOf(false) }
     var manualHeading by remember { mutableFloatStateOf(bearing.toFloat() - 28f) }
+    var wasAligned by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -122,6 +143,10 @@ fun ExpressiveQiblaScreen(
     val activeHeading = if (hasSensor) sensorAzimuth else manualHeading
     val rawDiff = ((bearing.toFloat() - activeHeading + 540f) % 360f) - 180f
     val aligned = abs(rawDiff) <= 6f
+    LaunchedEffect(aligned) {
+        if (aligned && !wasAligned) TawakkulHaptics.confirm(view)
+        wasAligned = aligned
+    }
     val smoothArrowAngle by animateFloatAsState(
         targetValue = bearing.toFloat() - activeHeading,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -297,6 +322,9 @@ fun ExpressiveSettingsScreen(
     fontScale: Float,
     onFontScale: (Float) -> Unit,
     selectedCityName: String,
+    isGpsActive: Boolean,
+    gpsCoordsText: String?,
+    gpsBusy: Boolean,
     onSelectCity: (PrayerEngine.CityPreset) -> Unit,
     onRequestGps: () -> Unit,
     calcMethod: CalcMethod,
@@ -310,12 +338,20 @@ fun ExpressiveSettingsScreen(
     notificationTone: String,
     onNotificationTone: (String) -> Unit,
     onPreviewNotification: () -> Unit,
-    githubRepo: String,
-    onGithubRepo: (String) -> Unit,
-    checkingUpdates: Boolean,
+    updateState: UpdateUiState,
+    updateTag: String?,
+    updateNotes: String?,
+    updateSizeBytes: Long,
+    downloadFraction: Float,
+    downloadedBytes: Long,
+    totalBytes: Long,
     updateMessage: String?,
-    onCheckUpdate: () -> Unit
+    onCheckUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit
 ) {
+    val view = LocalView.current
+    val density = LocalDensity.current
     var cityQuery by remember { mutableStateOf("") }
     var methodMenuOpen by remember { mutableStateOf(false) }
 
@@ -385,6 +421,7 @@ fun ExpressiveSettingsScreen(
                                         else MaterialTheme.colorScheme.surfaceContainerLow
                                     )
                                     .noRippleClickable {
+                                        TawakkulHaptics.segment(view)
                                         onPreviewPhase(if (isSelected) null else chip.id)
                                     }
                                     .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -424,7 +461,10 @@ fun ExpressiveSettingsScreen(
                                                 if (active) MaterialTheme.colorScheme.primaryContainer
                                                 else MaterialTheme.colorScheme.surfaceContainerLow
                                             )
-                                            .noRippleClickable { onCustomPalette(p) }
+                                            .noRippleClickable {
+                                                TawakkulHaptics.segment(view)
+                                                onCustomPalette(p)
+                                            }
                                             .padding(vertical = 10.dp, horizontal = 4.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -502,34 +542,54 @@ fun ExpressiveSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (langBn) "অবস্থান" else "Location",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
+                    Column {
+                        Text(
+                            text = if (langBn) "অবস্থান" else "Location",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (isGpsActive && !gpsCoordsText.isNullOrBlank()) {
+                            Text(
+                                text = (if (langBn) "স্বয়ংক্রিয় · " else "Auto · ") + gpsCoordsText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isGpsActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = if (isGpsActive) null else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)),
                         modifier = Modifier
                             .height(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .noRippleClickable(onClick = onRequestGps)
-                            .padding(horizontal = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            .noRippleClickable {
+                                TawakkulHaptics.press(view)
+                                onRequestGps()
+                            }
                     ) {
-                        Icon(
-                            Icons.Rounded.MyLocation,
-                            null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "GPS",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.MyLocation,
+                                null,
+                                tint = if (isGpsActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = when {
+                                    gpsBusy -> if (langBn) "খোঁজা হচ্ছে..." else "Locating..."
+                                    isGpsActive -> if (langBn) "জিপিএস সক্রিয়" else "GPS Active"
+                                    else -> if (langBn) "জিপিএস চালু" else "Use GPS"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isGpsActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
@@ -546,7 +606,7 @@ fun ExpressiveSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     filteredCities.forEach { city ->
-                        val active = selectedCityName == city.name
+                        val active = !isGpsActive && selectedCityName == city.name
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -554,7 +614,10 @@ fun ExpressiveSettingsScreen(
                                     if (active) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerLow
                                 )
-                                .noRippleClickable { onSelectCity(city) }
+                                .noRippleClickable {
+                                    TawakkulHaptics.segment(view)
+                                    onSelectCity(city)
+                                }
                                 .padding(horizontal = 13.dp, vertical = 7.dp)
                         ) {
                             Text(
@@ -576,7 +639,10 @@ fun ExpressiveSettingsScreen(
                             .height(42.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                            .noRippleClickable { methodMenuOpen = true }
+                            .noRippleClickable {
+                                TawakkulHaptics.segment(view)
+                                methodMenuOpen = true
+                            }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -610,6 +676,7 @@ fun ExpressiveSettingsScreen(
                                     )
                                 },
                                 onClick = {
+                                    TawakkulHaptics.segment(view)
                                     onCalcMethod(method)
                                     methodMenuOpen = false
                                 }
@@ -637,7 +704,10 @@ fun ExpressiveSettingsScreen(
                                     if (active) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerLow
                                 )
-                                .noRippleClickable { onMadhab(m) },
+                                .noRippleClickable {
+                                    TawakkulHaptics.segment(view)
+                                    onMadhab(m)
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -691,7 +761,10 @@ fun ExpressiveSettingsScreen(
                                     if (active) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceContainerLow
                                 )
-                                .noRippleClickable { onReminderMinutes(mins) },
+                                .noRippleClickable {
+                                    TawakkulHaptics.segment(view)
+                                    onReminderMinutes(mins)
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -733,7 +806,10 @@ fun ExpressiveSettingsScreen(
                                             if (active) MaterialTheme.colorScheme.primaryContainer
                                             else MaterialTheme.colorScheme.surfaceContainerLow
                                         )
-                                        .noRippleClickable { onNotificationTone(tone.id) },
+                                        .noRippleClickable {
+                                            TawakkulHaptics.tick(view)
+                                            onNotificationTone(tone.id)
+                                        },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -756,7 +832,10 @@ fun ExpressiveSettingsScreen(
                         .height(42.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary)
-                        .noRippleClickable(onClick = onPreviewNotification),
+                        .noRippleClickable {
+                            TawakkulHaptics.press(view)
+                            onPreviewNotification()
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
@@ -777,7 +856,7 @@ fun ExpressiveSettingsScreen(
             }
         }
 
-        // CARD 5: Updates & GitHub Releases
+        // CARD 5: In-App Updates (Hardcoded repo, no user input, full M3 Expressive wavy progress!)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(28.dp),
@@ -790,7 +869,7 @@ fun ExpressiveSettingsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (langBn) "আপডেট ও গিটহাব রিলিজ" else "Updates & GitHub Releases",
+                        text = if (langBn) "অ্যাপ আপডেট" else "App Updates",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -798,53 +877,193 @@ fun ExpressiveSettingsScreen(
                     Text(
                         text = "v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                FilledInputBox(
-                    value = githubRepo,
-                    onValueChange = onGithubRepo,
-                    placeholder = "owner/tawakkul"
-                )
+                when (updateState) {
+                    UpdateUiState.AVAILABLE -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (langBn) "নতুন সংস্করণ ${updateTag ?: ""}" else "New release ${updateTag ?: ""}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    if (updateSizeBytes > 0L) {
+                                        Text(
+                                            text = GitHubUpdater.formatMb(updateSizeBytes),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (!updateNotes.isNullOrBlank()) {
+                                    Text(
+                                        text = updateNotes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    UpdateUiState.DOWNLOADING -> {
+                        val barStroke = remember(density) {
+                            with(density) { Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round) }
+                        }
+                        val pct = (downloadFraction.coerceIn(0f, 1f) * 100f).roundToInt()
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (langBn) "ডাউনলোড হচ্ছে..." else "Downloading ${updateTag ?: "update"}...",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (downloadFraction >= 0f) {
+                                        if (totalBytes > 0L) "$pct% · ${GitHubUpdater.formatMb(downloadedBytes)} / ${GitHubUpdater.formatMb(totalBytes)}"
+                                        else "$pct%"
+                                    } else {
+                                        GitHubUpdater.formatMb(downloadedBytes)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (downloadFraction >= 0f) {
+                                LinearWavyProgressIndicator(
+                                    progress = { downloadFraction.coerceIn(0.02f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(18.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    stroke = barStroke,
+                                    trackStroke = barStroke,
+                                    wavelength = 24.dp,
+                                    waveSpeed = 24.dp,
+                                    gapSize = 6.dp
+                                )
+                            } else {
+                                LinearWavyProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(18.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    stroke = barStroke,
+                                    trackStroke = barStroke,
+                                    wavelength = 24.dp,
+                                    waveSpeed = 28.dp
+                                )
+                            }
+                        }
+                    }
+
+                    UpdateUiState.UP_TO_DATE -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                null,
+                                tint = statusColors(false).inTime,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = updateMessage ?: (if (langBn) "সর্বশেষ সংস্করণে আছেন" else "You're up to date"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    else -> {
+                        updateMessage?.let {
+                            Text(
+                                text = it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val btnLabel = when (updateState) {
+                        UpdateUiState.CHECKING -> if (langBn) "চেক করা হচ্ছে..." else "Checking..."
+                        UpdateUiState.AVAILABLE -> if (langBn) "আপডেট ডাউনলোড করুন" else "Download update"
+                        UpdateUiState.DOWNLOADING -> if (langBn) "ডাউনলোড চলছে" else "Downloading"
+                        UpdateUiState.READY -> if (langBn) "ইনস্টল করুন" else "Install update"
+                        else -> if (langBn) "আপডেট চেক করুন" else "Check for updates"
+                    }
+                    val btnIcon = when (updateState) {
+                        UpdateUiState.AVAILABLE -> Icons.Rounded.Download
+                        UpdateUiState.READY -> Icons.Rounded.InstallMobile
+                        else -> Icons.Rounded.Refresh
+                    }
+                    val enabled = updateState != UpdateUiState.CHECKING && updateState != UpdateUiState.DOWNLOADING
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .noRippleClickable(onClick = onCheckUpdate),
+                            .background(
+                                if (enabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerLow
+                            )
+                            .noRippleClickable {
+                                if (!enabled) return@noRippleClickable
+                                TawakkulHaptics.press(view)
+                                when (updateState) {
+                                    UpdateUiState.AVAILABLE -> onDownloadUpdate()
+                                    UpdateUiState.READY -> onInstallUpdate()
+                                    else -> onCheckUpdate()
+                                }
+                            },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        Icon(btnIcon, null, tint = fg, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (langBn) "আপডেট চেক করুন" else "Check for updates",
+                            text = btnLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onPrimary
+                            color = fg
                         )
                     }
-                    if (checkingUpdates) ContainedLoadingIndicator()
-                }
-                updateMessage?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (updateState == UpdateUiState.CHECKING) ContainedLoadingIndicator()
                 }
             }
         }
@@ -857,6 +1076,7 @@ private fun <T> SegmentedPillTrack(
     selected: T,
     onSelect: (T) -> Unit
 ) {
+    val view = LocalView.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -881,7 +1101,10 @@ private fun <T> SegmentedPillTrack(
                     .height(36.dp)
                     .clip(CircleShape)
                     .background(bg)
-                    .noRippleClickable { onSelect(value) },
+                    .noRippleClickable {
+                        TawakkulHaptics.segment(view)
+                        onSelect(value)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(

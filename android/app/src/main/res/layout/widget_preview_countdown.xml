@@ -36,7 +36,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="@font/plus_jakarta_sans_extrabold"
+                    android:fontFamily="@font/bricolage_grotesque_extrabold"
                     android:text="Isha"
                     android:textColor="#FFE1DFFF"
                     android:textSize="18sp" />
@@ -65,7 +65,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:fontFamily="@font/plus_jakarta_sans_extrabold"
+            android:fontFamily="@font/bricolage_grotesque_extrabold"
             android:fontFeatureSettings="tnum"
             android:text="04:21:09"
             android:textColor="#FFE1DFFF"

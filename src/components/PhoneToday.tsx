@@ -11,11 +11,13 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
+import { haptics } from '../lib/audio';
 import {
   WAQT_ORDER,
   formatNumber,
   formatTime,
   getSolarArcPosition,
+  getWaqtLabel,
   isWaqtEnded,
 } from '../lib/prayerEngine';
 import type {
@@ -35,6 +37,7 @@ interface PhoneTodayProps {
   current: CurrentWaqtInfo;
   settings: UserSettings;
   log: PrayerLog;
+  isDark: boolean;
   t: TranslationPack;
   onSetStatus: (dateKey: string, waqt: WaqtId, status: PrayerStatus) => void;
   onOpenSettings: () => void;
@@ -77,6 +80,7 @@ export function PhoneToday({
   current,
   settings,
   log,
+  isDark,
   t,
   onSetStatus,
   onOpenSettings,
@@ -117,7 +121,10 @@ export function PhoneToday({
 
         <button
           type="button"
-          onClick={onOpenSettings}
+          onClick={() => {
+            haptics.press();
+            onOpenSettings();
+          }}
           className="inline-flex h-9 max-w-[145px] items-center gap-1 rounded-full px-3 text-xs font-semibold m3-tonal-high cursor-pointer shrink-0 active:scale-95 transition-transform"
         >
           <MapPin className="h-3.5 w-3.5 m3-text-primary shrink-0" />
@@ -129,6 +136,8 @@ export function PhoneToday({
       <CelestialSunArcDial
         current={current}
         solar={solar}
+        isFriday={schedule.isFriday}
+        isDark={isDark}
         lang={lang}
         t={t}
         onQuickLog={() => {
@@ -230,7 +239,10 @@ export function PhoneToday({
             >
               <button
                 type="button"
-                onClick={() => setExpandedWaqt(isExpanded ? null : waqt)}
+                onClick={() => {
+                  haptics.segment();
+                  setExpandedWaqt(isExpanded ? null : waqt);
+                }}
                 className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -244,17 +256,23 @@ export function PhoneToday({
                       color: isCurrent ? 'var(--m3-on-primary)' : 'var(--m3-on-surface)',
                     }}
                   >
-                    {t.waqts[waqt].slice(0, 1)}
+                    {getWaqtLabel(waqt, schedule.isFriday, t.waqts, t.jumma).slice(0, 1)}
                   </span>
                   <div className="min-w-0">
                     <p className="font-display text-sm font-bold leading-tight truncate">
-                      {t.waqts[waqt]}
+                      {getWaqtLabel(waqt, schedule.isFriday, t.waqts, t.jumma)}
                     </p>
                     <p
                       className="text-[11px] font-semibold truncate"
                       style={{ color: colors ? colors.solidBg : undefined, opacity: colors ? 1 : 0.72 }}
                     >
-                      {status ? t.statuses[status] : isCurrent ? t.statuses.active : t.statuses.upcoming}
+                      {status
+                        ? t.statuses[status]
+                        : waqt === 'dhuhr' && schedule.isFriday
+                          ? t.jummaNote
+                          : isCurrent
+                            ? t.statuses.active
+                            : t.statuses.upcoming}
                     </p>
                   </div>
                 </div>

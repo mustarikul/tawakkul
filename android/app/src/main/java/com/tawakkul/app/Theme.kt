@@ -19,6 +19,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+val BricolageGrotesque = FontFamily(
+    Font(R.font.bricolage_grotesque_semibold, FontWeight.SemiBold),
+    Font(R.font.bricolage_grotesque_bold, FontWeight.Bold),
+    Font(R.font.bricolage_grotesque_extrabold, FontWeight.ExtraBold)
+)
+
 val PlusJakartaSans = FontFamily(
     Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
     Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
@@ -30,27 +36,28 @@ val PlusJakartaSans = FontFamily(
 val NotoSansBengali = FontFamily(
     Font(R.font.noto_sans_bengali_regular, FontWeight.Normal),
     Font(R.font.noto_sans_bengali_regular, FontWeight.Medium),
-    Font(R.font.noto_sans_bengali_regular, FontWeight.SemiBold),
-    Font(R.font.noto_sans_bengali_regular, FontWeight.Bold),
-    Font(R.font.noto_sans_bengali_regular, FontWeight.ExtraBold)
+    Font(R.font.noto_sans_bengali_semibold, FontWeight.SemiBold),
+    Font(R.font.noto_sans_bengali_bold, FontWeight.Bold),
+    Font(R.font.noto_sans_bengali_bold, FontWeight.ExtraBold)
 )
 
 fun tawakkulTypography(langBn: Boolean): Typography {
-    val family = if (langBn) NotoSansBengali else PlusJakartaSans
+    val displayFamily = if (langBn) NotoSansBengali else BricolageGrotesque
+    val bodyFamily = if (langBn) NotoSansBengali else PlusJakartaSans
     return Typography(
-        displaySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.5).sp),
-        headlineLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.4).sp),
-        headlineMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.3).sp),
-        headlineSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
-        titleLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 23.sp),
-        titleMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp),
-        titleSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp),
-        bodyLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp),
-        bodyMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
-        bodySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-        labelLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp),
-        labelMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp),
-        labelSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp)
+        displaySmall = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.8).sp),
+        headlineLarge = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.7).sp),
+        headlineMedium = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.6).sp),
+        headlineSmall = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.5).sp),
+        titleLarge = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 23.sp, letterSpacing = (-0.4).sp),
+        titleMedium = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = (-0.3).sp),
+        titleSmall = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp, letterSpacing = (-0.2).sp),
+        bodyLarge = TextStyle(fontFamily = bodyFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp),
+        bodyMedium = TextStyle(fontFamily = bodyFamily, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
+        bodySmall = TextStyle(fontFamily = bodyFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+        labelLarge = TextStyle(fontFamily = bodyFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp),
+        labelMedium = TextStyle(fontFamily = bodyFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp),
+        labelSmall = TextStyle(fontFamily = bodyFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp)
     )
 }
 

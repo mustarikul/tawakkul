@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,9 +25,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,6 +46,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,17 +93,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -109,13 +111,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 class MainActivity : ComponentActivity() {
@@ -145,27 +151,53 @@ private fun syncWidgets(context: Context) {
             context.sendBroadcast(intent)
         }
     }
+    WidgetScheduler.scheduleNext(context)
 }
 
 @SuppressLint("MissingPermission")
-private fun fetchGps(context: Context, onResult: (Double, Double, String) -> Unit) {
+private fun fetchGpsOneShot(
+    context: Context,
+    onResult: (Double, Double, String) -> Unit,
+    onComplete: () -> Unit
+) {
+    val cts = CancellationTokenSource()
     try {
         val fused = LocationServices.getFusedLocationProviderClient(context)
-        fused.lastLocation.addOnSuccessListener { loc ->
-            if (loc != null) {
-                onResult(loc.latitude, loc.longitude, "Current GPS")
+        fused.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cts.token)
+            .addOnSuccessListener { loc ->
+                if (loc != null) {
+                    onResult(loc.latitude, loc.longitude, "Current GPS")
+                } else {
+                    fused.lastLocation.addOnSuccessListener { last ->
+                        if (last != null) {
+                            onResult(last.latitude, last.longitude, "Current GPS")
+                        }
+                    }
+                }
             }
-        }
+            .addOnCompleteListener {
+                // Immediately release GPS request once a fix (or failure) completes
+                cts.cancel()
+                onComplete()
+            }
     } catch (_: Exception) {
+        cts.cancel()
+        onComplete()
     }
+}
+
+private fun formatCoords(lat: Double, lng: Double): String {
+    val ns = if (lat >= 0) "N" else "S"
+    val ew = if (lng >= 0) "E" else "W"
+    return String.format(Locale.US, "%.2f° %s, %.2f° %s", kotlin.math.abs(lat), ns, kotlin.math.abs(lng), ew)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TawakkulExpressiveApp() {
     val context = LocalContext.current
+    val view = LocalView.current
     val prefs = remember { context.getSharedPreferences(QuickTrackerWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE) }
-    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -201,13 +233,37 @@ private fun TawakkulExpressiveApp() {
     var cityName by remember { mutableStateOf(prefs.getString("city_name", "Dhaka") ?: "Dhaka") }
     var lat by remember { mutableDoubleStateOf(prefs.getFloat("lat", 23.8103f).toDouble()) }
     var lng by remember { mutableDoubleStateOf(prefs.getFloat("lng", 90.4125f).toDouble()) }
+    var isGpsActive by remember {
+        mutableStateOf(
+            prefs.getString("location_mode", "manual") == "gps" ||
+                (prefs.getString("city_name", "Dhaka") == "Current GPS")
+        )
+    }
+    var gpsBusy by remember { mutableStateOf(false) }
+    var gpsCoordsText by remember {
+        mutableStateOf(
+            if (prefs.getString("location_mode", "manual") == "gps") {
+                formatCoords(prefs.getFloat("lat", 23.8103f).toDouble(), prefs.getFloat("lng", 90.4125f).toDouble())
+            } else {
+                null
+            }
+        )
+    }
     var reminderMinutes by remember { mutableIntStateOf(prefs.getInt("rem_min", 15)) }
     var alertMode by remember { mutableStateOf(prefs.getString("alert_mode", "sound") ?: "sound") }
     var notificationTone by remember { mutableStateOf(prefs.getString("notif_tone", "chime") ?: "chime") }
     val respectRinger = prefs.getBoolean("respect_ringer", true)
-    var githubRepo by remember { mutableStateOf(prefs.getString("github_repo", BuildConfig.GITHUB_REPO) ?: BuildConfig.GITHUB_REPO) }
-    var checkingUpdates by remember { mutableStateOf(false) }
+
+    var updateState by remember { mutableStateOf(UpdateUiState.IDLE) }
+    var updateTag by remember { mutableStateOf<String?>(null) }
+    var updateNotes by remember { mutableStateOf<String?>(null) }
+    var updateSizeBytes by remember { mutableLongStateOf(0L) }
+    var downloadFraction by remember { mutableFloatStateOf(0f) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(0L) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
+    var latestRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var pendingPreviewNotification by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val prayerLog = remember {
@@ -237,15 +293,35 @@ private fun TawakkulExpressiveApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val gpsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-            fetchGps(context) { newLat, newLng, name ->
+    val triggerOneShotGps: () -> Unit = {
+        gpsBusy = true
+        fetchGpsOneShot(
+            context = context,
+            onResult = { newLat, newLng, name ->
                 lat = newLat
                 lng = newLng
                 cityName = name
-                prefs.edit().putFloat("lat", newLat.toFloat()).putFloat("lng", newLng.toFloat()).putString("city_name", name).apply()
+                isGpsActive = true
+                gpsCoordsText = formatCoords(newLat, newLng)
+                prefs.edit()
+                    .putFloat("lat", newLat.toFloat())
+                    .putFloat("lng", newLng.toFloat())
+                    .putString("city_name", name)
+                    .putString("location_mode", "gps")
+                    .apply()
+                TawakkulHaptics.confirm(view)
                 syncWidgets(context)
-            }
+            },
+            onComplete = { gpsBusy = false }
+        )
+    }
+
+    val gpsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
+            triggerOneShotGps()
+        } else {
+            gpsBusy = false
+            TawakkulHaptics.reject(view)
         }
     }
 
@@ -291,7 +367,7 @@ private fun TawakkulExpressiveApp() {
     }
 
     val setPrayerStatus: (String, WaqtId, PrayerStatus) -> Unit = { dateKey, waqt, status ->
-        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        TawakkulHaptics.forStatus(view, status)
         val key = "${dateKey}_${waqt.name}"
         prayerLog[key] = status
         prefs.edit().putString("log_$key", status.displayEn).apply()
@@ -329,40 +405,62 @@ private fun TawakkulExpressiveApp() {
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .width(248.dp)
-                                    .height(50.dp)
-                                    .padding(4.dp),
+                                    .wrapContentWidth()
+                                    .height(54.dp)
+                                    .padding(4.dp)
+                                    .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec()),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 listOf(
-                                    Triple(0, "Today", Icons.Outlined.Schedule),
-                                    Triple(1, "Tracker", Icons.Outlined.BarChart),
-                                    Triple(2, "Qibla", Icons.Outlined.Explore),
-                                    Triple(3, "Settings", Icons.Outlined.Settings)
+                                    Triple(0, if (langBn) "আজ" else "Today", Icons.Outlined.Schedule),
+                                    Triple(1, if (langBn) "হিসাব" else "Tracker", Icons.Outlined.BarChart),
+                                    Triple(2, if (langBn) "কিবলা" else "Qibla", Icons.Outlined.Explore),
+                                    Triple(3, if (langBn) "সেটিংস" else "Settings", Icons.Outlined.Settings)
                                 ).forEach { (idx, label, icon) ->
                                     val selected = tab == idx
                                     val bg by animateColorAsState(
-                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                                         label = "nav_bg"
                                     )
                                     val fg by animateColorAsState(
-                                        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                                         label = "nav_fg"
                                     )
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(42.dp)
+                                            .height(46.dp)
                                             .clip(CircleShape)
                                             .background(bg)
                                             .noRippleClickable {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                tab = idx
-                                            },
-                                        contentAlignment = Alignment.Center
+                                                if (!selected) {
+                                                    TawakkulHaptics.tick(view)
+                                                    tab = idx
+                                                }
+                                            }
+                                            .padding(horizontal = if (selected) 16.dp else 13.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(21.dp))
+                                        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
+                                        AnimatedVisibility(
+                                            visible = selected,
+                                            enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                                            exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Spacer(Modifier.width(7.dp))
+                                                Text(
+                                                    text = label,
+                                                    color = fg,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -433,22 +531,30 @@ private fun TawakkulExpressiveApp() {
                                     prefs.edit().putFloat("font_scale", it).apply()
                                 },
                                 selectedCityName = cityName,
+                                isGpsActive = isGpsActive,
+                                gpsCoordsText = gpsCoordsText,
+                                gpsBusy = gpsBusy,
                                 onSelectCity = { city ->
                                     cityName = city.name
                                     lat = city.lat
                                     lng = city.lng
-                                    prefs.edit().putString("city_name", city.name).putFloat("lat", city.lat.toFloat()).putFloat("lng", city.lng.toFloat()).apply()
+                                    isGpsActive = false
+                                    gpsCoordsText = null
+                                    prefs.edit()
+                                        .putString("city_name", city.name)
+                                        .putFloat("lat", city.lat.toFloat())
+                                        .putFloat("lng", city.lng.toFloat())
+                                        .putString("location_mode", "manual")
+                                        .apply()
                                     syncWidgets(context)
                                 },
                                 onRequestGps = {
                                     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                                    if (fine == PackageManager.PERMISSION_GRANTED) {
-                                        fetchGps(context) { newLat, newLng, name ->
-                                            lat = newLat; lng = newLng; cityName = name
-                                            prefs.edit().putFloat("lat", newLat.toFloat()).putFloat("lng", newLng.toFloat()).putString("city_name", name).apply()
-                                            syncWidgets(context)
-                                        }
+                                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    if (fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED) {
+                                        triggerOneShotGps()
                                     } else {
+                                        gpsBusy = true
                                         gpsLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                                     }
                                 },
@@ -481,10 +587,11 @@ private fun TawakkulExpressiveApp() {
                                     NotificationTonePlayer.playTone(context, tone, "sound", false)
                                 },
                                 onPreviewNotification = {
+                                    val activeName = PrayerEngine.waqtLabel(active.waqt, schedule.isFriday, langBn)
                                     val title = if (langBn) {
-                                        "${active.waqt.displayBn} শেষ হতে ${PrayerEngine.bnDigits(reminderMinutes.toString())} মিনিট বাকি"
+                                        "$activeName শেষ হতে ${PrayerEngine.bnDigits(reminderMinutes.toString())} মিনিট বাকি"
                                     } else {
-                                        "${active.waqt.displayEn} ending in $reminderMinutes min"
+                                        "$activeName ending in $reminderMinutes min"
                                     }
                                     val body = if (langBn) {
                                         "সময় শেষ হওয়ার আগে নামাজ আদায় করুন।"
@@ -502,29 +609,89 @@ private fun TawakkulExpressiveApp() {
                                         NotificationTonePlayer.postSystemNotification(context, title, body, 4042)
                                     }
                                 },
-                                githubRepo = githubRepo,
-                                onGithubRepo = {
-                                    githubRepo = it
-                                    prefs.edit().putString("github_repo", it).apply()
-                                },
-                                checkingUpdates = checkingUpdates,
+                                updateState = updateState,
+                                updateTag = updateTag,
+                                updateNotes = updateNotes,
+                                updateSizeBytes = updateSizeBytes,
+                                downloadFraction = downloadFraction,
+                                downloadedBytes = downloadedBytes,
+                                totalBytes = totalBytes,
                                 updateMessage = updateMessage,
                                 onCheckUpdate = {
                                     scope.launch {
-                                        checkingUpdates = true
-                                        updateMessage = "Checking GitHub Releases..."
-                                        val result = GitHubUpdater.checkLatestRelease(githubRepo, BuildConfig.VERSION_NAME)
-                                        checkingUpdates = false
+                                        updateState = UpdateUiState.CHECKING
+                                        updateMessage = if (langBn) "নতুন ভার্সন খোঁজা হচ্ছে…" else "Checking for new releases…"
+                                        val result = GitHubUpdater.checkLatestRelease(BuildConfig.VERSION_NAME)
                                         result.onSuccess { info ->
+                                            latestRelease = info
+                                            updateTag = info.tagName
+                                            updateNotes = info.releaseNotes.ifBlank { null }
+                                            updateSizeBytes = info.apkSizeBytes
                                             if (info.isNewer && info.apkDownloadUrl != null) {
-                                                updateMessage = "Downloading ${info.tagName}..."
-                                                GitHubUpdater.downloadAndInstallApk(context, info.apkDownloadUrl)
-                                                    .onFailure { updateMessage = "Install failed: ${it.message}" }
+                                                updateState = UpdateUiState.AVAILABLE
+                                                updateMessage = null
+                                                TawakkulHaptics.confirm(view)
                                             } else {
-                                                updateMessage = "Up to date (${info.tagName})"
+                                                updateState = UpdateUiState.UP_TO_DATE
+                                                updateMessage = if (langBn) {
+                                                    "আপনি সর্বশেষ ভার্সনে (${info.tagName}) আছেন"
+                                                } else {
+                                                    "You're on the latest version (${info.tagName})"
+                                                }
                                             }
-                                        }.onFailure {
-                                            updateMessage = "Update check: ${it.message}"
+                                        }.onFailure { err ->
+                                            updateState = UpdateUiState.ERROR
+                                            updateMessage = err.message ?: if (langBn) "চেক করা যায়নি" else "Couldn't check for updates"
+                                            TawakkulHaptics.reject(view)
+                                        }
+                                    }
+                                },
+                                onDownloadUpdate = {
+                                    val info = latestRelease ?: return@ExpressiveSettingsScreen
+                                    val apkUrl = info.apkDownloadUrl ?: return@ExpressiveSettingsScreen
+                                    scope.launch {
+                                        updateState = UpdateUiState.DOWNLOADING
+                                        downloadFraction = 0f
+                                        downloadedBytes = 0L
+                                        totalBytes = info.apkSizeBytes
+                                        updateMessage = null
+                                        val result = GitHubUpdater.downloadApkWithProgress(
+                                            context = context,
+                                            apkUrl = apkUrl,
+                                            expectedSizeBytes = info.apkSizeBytes
+                                        ) { got, total, frac ->
+                                            downloadedBytes = got
+                                            totalBytes = total
+                                            downloadFraction = frac
+                                        }
+                                        result.onSuccess { apkFile ->
+                                            downloadedApkFile = apkFile
+                                            updateState = UpdateUiState.READY
+                                            downloadFraction = 1f
+                                            TawakkulHaptics.confirm(view)
+                                            val launched = GitHubUpdater.installApk(context, apkFile)
+                                            if (!launched) {
+                                                updateMessage = if (langBn) {
+                                                    "ইনস্টল করতে অনুমতি দিন, তারপর আবার ট্যাপ করুন"
+                                                } else {
+                                                    "Allow app installs, then tap Install update"
+                                                }
+                                            }
+                                        }.onFailure { err ->
+                                            updateState = UpdateUiState.ERROR
+                                            updateMessage = err.message ?: if (langBn) "ডাউনলোড ব্যর্থ" else "Download failed"
+                                            TawakkulHaptics.reject(view)
+                                        }
+                                    }
+                                },
+                                onInstallUpdate = {
+                                    val file = downloadedApkFile ?: return@ExpressiveSettingsScreen
+                                    val launched = GitHubUpdater.installApk(context, file)
+                                    if (!launched) {
+                                        updateMessage = if (langBn) {
+                                            "ইনস্টল করতে অনুমতি দিন, তারপর আবার ট্যাপ করুন"
+                                        } else {
+                                            "Allow app installs, then tap Install update"
                                         }
                                     }
                                 }
@@ -550,9 +717,10 @@ private fun ExpressiveTodayScreen(
     onSetStatus: (WaqtId, PrayerStatus) -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val view = LocalView.current
     val greg = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(nowMs))
     val hijri = "${schedule.hijriDay} ${PrayerEngine.hijriMonthsEn[schedule.hijriMonth]} ${schedule.hijriYear}"
-    val (solarRatio, isDay) = remember(nowMs / 60_000L, schedule) { PrayerEngine.solarArcRatio(nowMs, schedule) }
+    val arc = remember(nowMs / 60_000L, schedule) { PrayerEngine.solarArcInfo(nowMs, schedule) }
     var expandedWaqt by remember { mutableStateOf<WaqtId?>(null) }
 
     val animatedProgress by animateFloatAsState(
@@ -567,6 +735,9 @@ private fun ExpressiveTodayScreen(
         animationSpec = infiniteRepeatable(tween(48000, easing = LinearEasing), RepeatMode.Restart),
         label = "hero_spin_deg"
     )
+
+    val activeWaqtTitle = PrayerEngine.waqtLabel(active.waqt, schedule.isFriday, langBn)
+    val nextWaqtTitle = PrayerEngine.waqtLabel(active.nextWaqt, schedule.isFriday, langBn)
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Header Row matching Screenshot 1
@@ -592,7 +763,10 @@ private fun ExpressiveTodayScreen(
                     .height(36.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .noRippleClickable(onClick = onOpenSettings)
+                    .noRippleClickable {
+                        TawakkulHaptics.press(view)
+                        onOpenSettings()
+                    }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -628,7 +802,7 @@ private fun ExpressiveTodayScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay,
+                                imageVector = if (arc.isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(17.dp)
@@ -636,7 +810,7 @@ private fun ExpressiveTodayScreen(
                         }
                         Column {
                             Text(
-                                text = if (langBn) active.waqt.displayBn else active.waqt.displayEn,
+                                text = activeWaqtTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold
                             )
@@ -661,55 +835,95 @@ private fun ExpressiveTodayScreen(
                     }
                 }
 
-                // Celestial Solar Sky Dome Canvas with glowing sun/moon orb
+                // Celestial Solar/Lunar Sky Dome Canvas using exact quadratic Bézier math.
+                // Prohibited burgundy windows ONLY appear during daytime (Sunrise, Zawal, Maghrib/Sunset).
                 val primaryColor = MaterialTheme.colorScheme.primary
                 val onPrimary = MaterialTheme.colorScheme.onPrimary
                 val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
+                val prohibitedAccent = if (darkTheme) Color(0xFFFF6B8A) else Color(0xFF8C1533)
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
+                        .height(74.dp)
                 ) {
                     val w = size.width
                     val h = size.height
-                    val baseLineY = h - 7.dp.toPx()
+                    val padX = 20.dp.toPx()
+                    val baseLineY = h - 10.dp.toPx()
+                    val apexY = 18.dp.toPx()
+                    val ctrlY = 2f * apexY - baseLineY
+                    val x0 = padX
+                    val x1 = w - padX
+                    val cx = w / 2f
+
+                    fun bezier(t: Float): Offset {
+                        val u = 1f - t
+                        val bx = u * u * x0 + 2f * u * t * cx + t * t * x1
+                        val by = u * u * baseLineY + 2f * u * t * ctrlY + t * t * baseLineY
+                        return Offset(bx, by)
+                    }
+
+                    fun drawSubArc(tStart: Float, tEnd: Float, color: Color, strokeWidth: Float) {
+                        val steps = 28
+                        val p = Path()
+                        for (i in 0..steps) {
+                            val t = tStart + (tEnd - tStart) * (i.toFloat() / steps)
+                            val pt = bezier(t)
+                            if (i == 0) p.moveTo(pt.x, pt.y) else p.lineTo(pt.x, pt.y)
+                        }
+                        drawPath(p, color = color, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
+                    }
+
+                    // Horizon dashed baseline
                     drawLine(
-                        color = onContainer.copy(alpha = 0.18f),
+                        color = onContainer.copy(alpha = 0.20f),
                         start = Offset(10.dp.toPx(), baseLineY),
                         end = Offset(w - 10.dp.toPx(), baseLineY),
                         strokeWidth = 1.5.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 8f), 0f)
                     )
-                    val arcPath = Path().apply {
-                        moveTo(20.dp.toPx(), baseLineY)
-                        quadraticTo(w / 2f, -h * 0.56f, w - 20.dp.toPx(), baseLineY)
-                    }
-                    drawPath(
-                        arcPath,
-                        color = onContainer.copy(alpha = 0.24f),
-                        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    val burgundy = Color(0xFF7B112B)
-                    drawCircle(burgundy, radius = 3.2.dp.toPx(), center = Offset(25.dp.toPx(), baseLineY - 3.dp.toPx()))
-                    drawCircle(burgundy, radius = 3.2.dp.toPx(), center = Offset(w - 25.dp.toPx(), baseLineY - 3.dp.toPx()))
-                    drawArc(
-                        color = burgundy,
-                        startAngle = 258f,
-                        sweepAngle = 24f,
-                        useCenter = false,
-                        topLeft = Offset(w / 2f - 44.dp.toPx(), 4.dp.toPx()),
-                        size = Size(88.dp.toPx(), 40.dp.toPx()),
-                        style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    val orbX = 20.dp.toPx() + solarRatio * (w - 40.dp.toPx())
-                    val orbY = baseLineY - sin(solarRatio * PI).toFloat() * (h - 16.dp.toPx())
-                    drawCircle(primaryColor.copy(alpha = 0.22f), radius = 13.dp.toPx(), center = Offset(orbX, orbY))
-                    drawCircle(primaryColor, radius = 8.dp.toPx(), center = Offset(orbX, orbY))
-                    if (isDay) {
-                        drawCircle(onPrimary, radius = 3.4.dp.toPx(), center = Offset(orbX, orbY))
+
+                    // Full dome track
+                    drawSubArc(0f, 1f, onContainer.copy(alpha = 0.25f), 2.8.dp.toPx())
+
+                    if (arc.isDay) {
+                        // Subtle progress sheen along elapsed daylight
+                        drawSubArc(0f, arc.ratio, primaryColor.copy(alpha = 0.50f), 3.0.dp.toPx())
+                        // All 3 daytime-only prohibited Makruh windows tightly hugging the exact Bézier curve
+                        drawSubArc(0f, arc.sunriseEndRatio, prohibitedAccent, 5.dp.toPx())
+                        drawSubArc(arc.zawalStartRatio, arc.zawalEndRatio, prohibitedAccent, 5.dp.toPx())
+                        drawSubArc(arc.sunsetStartRatio, 1f, prohibitedAccent, 5.dp.toPx())
                     } else {
-                        drawCircle(onPrimary, radius = 3.6.dp.toPx(), center = Offset(orbX, orbY))
-                        drawCircle(primaryColor, radius = 3.1.dp.toPx(), center = Offset(orbX + 1.8.dp.toPx(), orbY - 1.2.dp.toPx()))
+                        // Nighttime has NO prohibited prayer arc — draw subtle twilight stars instead
+                        val starColor = onContainer.copy(alpha = 0.42f)
+                        drawCircle(starColor, radius = 1.6.dp.toPx(), center = Offset(w * 0.22f, apexY + 6.dp.toPx()))
+                        drawCircle(starColor, radius = 1.2.dp.toPx(), center = Offset(w * 0.42f, apexY - 8.dp.toPx()))
+                        drawCircle(starColor, radius = 1.8.dp.toPx(), center = Offset(w * 0.72f, apexY - 2.dp.toPx()))
+                        drawCircle(starColor, radius = 1.3.dp.toPx(), center = Offset(w * 0.84f, apexY + 12.dp.toPx()))
+                    }
+
+                    // Glowing Sun or Crescent Moon orb exactly on the arc
+                    val orb = bezier(arc.ratio)
+                    drawCircle(primaryColor.copy(alpha = 0.24f), radius = 15.5.dp.toPx(), center = orb)
+                    drawCircle(primaryColor, radius = 10.dp.toPx(), center = orb)
+                    if (arc.isDay) {
+                        val rayInner = 5.1.dp.toPx()
+                        val rayOuter = 7.0.dp.toPx()
+                        for (i in 0 until 8) {
+                            val ang = i * (PI / 4.0)
+                            drawLine(
+                                color = onPrimary,
+                                start = Offset(orb.x + (cos(ang) * rayInner).toFloat(), orb.y + (sin(ang) * rayInner).toFloat()),
+                                end = Offset(orb.x + (cos(ang) * rayOuter).toFloat(), orb.y + (sin(ang) * rayOuter).toFloat()),
+                                strokeWidth = 1.5.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                        drawCircle(onPrimary, radius = 3.5.dp.toPx(), center = orb)
+                    } else {
+                        // Crisp crescent moon (offset inner cutout matched to orb fill)
+                        drawCircle(onPrimary, radius = 4.9.dp.toPx(), center = orb)
+                        drawCircle(primaryColor, radius = 4.1.dp.toPx(), center = Offset(orb.x + 2.4.dp.toPx(), orb.y - 1.5.dp.toPx()))
                     }
                 }
 
@@ -759,7 +973,7 @@ private fun ExpressiveTodayScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = when {
-                                    active.prohibited != null -> if (langBn) "নিষিদ্ধ" else "Prohibited"
+                                    active.prohibited != null -> if (langBn) "নিষিদ্ধ সময়" else "Prohibited"
                                     else -> if (langBn) "বাকি সময়" else "Remaining in"
                                 },
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.84f),
@@ -776,7 +990,7 @@ private fun ExpressiveTodayScreen(
                                 )
                             )
                             Text(
-                                text = if (langBn) "পরবর্তী: ${active.nextWaqt.displayBn}" else "Next: ${active.nextWaqt.displayEn}",
+                                text = if (langBn) "পরবর্তী: $nextWaqtTitle" else "Next: $nextWaqtTitle",
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
@@ -866,11 +1080,16 @@ private fun ExpressiveTodayScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .noRippleClickable { expandedWaqt = if (isExpanded) null else waqt }
+                                .noRippleClickable {
+                                    TawakkulHaptics.segment(view)
+                                    expandedWaqt = if (isExpanded) null else waqt
+                                }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val waqtName = PrayerEngine.waqtLabel(waqt, schedule.isFriday, langBn)
+                            val isJummaRow = waqt == WaqtId.DHUHR && schedule.isFriday
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Box(
                                     modifier = Modifier
@@ -883,7 +1102,7 @@ private fun ExpressiveTodayScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = (if (langBn) waqt.displayBn else waqt.displayEn).take(1),
+                                        text = waqtName.take(1),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
@@ -891,13 +1110,17 @@ private fun ExpressiveTodayScreen(
                                 }
                                 Column {
                                     Text(
-                                        text = if (langBn) waqt.displayBn else waqt.displayEn,
+                                        text = waqtName,
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = eff?.let { if (langBn) it.displayBn else it.displayEn }
-                                            ?: if (isCurrent) (if (langBn) "চলমান" else "Active") else (if (langBn) "পরবর্তী" else "Upcoming"),
+                                            ?: when {
+                                                isJummaRow -> if (langBn) "জুমুআ · যাওয়ালের পর থেকে আসর" else "Congregation · After Zawal until Asr"
+                                                isCurrent -> if (langBn) "চলমান" else "Active"
+                                                else -> if (langBn) "পরবর্তী" else "Upcoming"
+                                            },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = eff?.let { statusSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurfaceVariant

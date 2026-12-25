@@ -15,6 +15,7 @@ import {
   formatDurationHMS,
   formatNumber,
   formatTime,
+  getWaqtLabel,
   isWaqtEnded,
 } from '../lib/prayerEngine';
 import type {
@@ -130,7 +131,7 @@ export function WidgetShowcase({
             <p className="text-xs m3-text-muted">
               {current.prohibited
                 ? `${t.hero.prohibitedTitle} · Deep Burgundy`
-                : `${t.waqts[current.activeWaqt]} · ${settings.colorSource === 'prayer_time' ? 'Prayer' : settings.colorSource === 'custom' ? settings.customPalette.replace('_', ' ') : 'System'}`}
+                : `${getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma)} · ${settings.colorSource === 'prayer_time' ? 'Prayer' : settings.colorSource === 'custom' ? settings.customPalette.replace('_', ' ') : 'System'}`}
             </p>
           </div>
 
@@ -231,12 +232,12 @@ export function WidgetShowcase({
                   ) : selectedWaqtStatus === 'missed' ? (
                     <X className="h-4.5 w-4.5 stroke-[2.8]" />
                   ) : (
-                    t.waqts[widgetSelectedWaqt].slice(0, 1)
+                    getWaqtLabel(widgetSelectedWaqt, schedule.isFriday, t.waqts, t.jumma).slice(0, 1)
                   )}
                 </span>
                 <div className="min-w-0">
                   <p className="font-display text-base font-extrabold leading-tight truncate">
-                    {t.waqts[widgetSelectedWaqt]}
+                    {getWaqtLabel(widgetSelectedWaqt, schedule.isFriday, t.waqts, t.jumma)}
                   </p>
                   <p className="font-mono-num text-[11px] font-semibold m3-text-muted truncate">
                     {formatTime(waqtTimes[widgetSelectedWaqt], lang)} ·{' '}
@@ -297,7 +298,7 @@ export function WidgetShowcase({
                     }}
                   >
                     <span className="font-display text-[11px] font-bold leading-none truncate max-w-full">
-                      {t.waqts[w].slice(0, 3)}
+                      {getWaqtLabel(w, schedule.isFriday, t.waqts, t.jumma).slice(0, 3)}
                     </span>
                     <span
                       className="flex h-6 w-6 items-center justify-center text-[10px] font-extrabold transition-all"
@@ -395,7 +396,7 @@ export function WidgetShowcase({
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-display text-xl font-extrabold leading-none">
-                  {t.waqts[current.activeWaqt]}
+                  {getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma)}
                 </p>
                 <p className="mt-1 text-[11px] font-semibold opacity-75">
                   {t.hero.endsAt} {formatTime(current.windowEnd, lang)}
@@ -492,7 +493,7 @@ export function WidgetShowcase({
               <span className="text-[11px] font-bold opacity-85">{t.statuses.active}</span>
               <div>
                 <p className="font-display text-2xl font-extrabold leading-tight">
-                  {t.waqts[current.activeWaqt]}
+                  {getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma)}
                 </p>
                 <p className="font-mono-num text-sm font-bold opacity-90">
                   {formatTime(waqtTimes[current.activeWaqt], lang)}
@@ -510,7 +511,9 @@ export function WidgetShowcase({
                     className="flex flex-col justify-between rounded-[22px] p-3 m3-tonal-low"
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-display text-xs font-bold">{t.waqts[w]}</span>
+                      <span className="font-display text-xs font-bold">
+                        {getWaqtLabel(w, schedule.isFriday, t.waqts, t.jumma)}
+                      </span>
                       {eff ? (
                         <span
                           className="h-2.5 w-2.5 rounded-full shrink-0"

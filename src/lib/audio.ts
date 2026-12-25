@@ -10,6 +10,19 @@ export function triggerHaptic(pattern: number | number[] = 12): void {
   }
 }
 
+export const haptics = {
+  tick: () => triggerHaptic(7),
+  segment: () => triggerHaptic(10),
+  press: () => triggerHaptic(15),
+  confirm: () => triggerHaptic([12, 24, 14]),
+  reject: () => triggerHaptic([26, 22, 18]),
+  forStatus: (status: 'in_time' | 'qaza' | 'missed') => {
+    if (status === 'in_time') haptics.confirm();
+    else if (status === 'qaza') haptics.press();
+    else haptics.reject();
+  },
+};
+
 export const NOTIFICATION_TONES: Array<{ id: NotificationToneId; label: string }> = [
   { id: 'chime', label: 'Chime' },
   { id: 'bell', label: 'Soft Bell' },

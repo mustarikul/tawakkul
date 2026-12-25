@@ -82,7 +82,6 @@ export interface UserSettings {
   reminderMode: ReminderAlertMode;
   notificationTone: NotificationToneId;
   respectRingerState: boolean;
-  githubRepo: string;
   currentVersion: string;
   simulateProhibited: boolean;
   simulateRinger: 'normal' | 'vibrate' | 'silent';
@@ -106,6 +105,7 @@ export interface DailyPrayerSchedule {
     monthIndex: number; // 0..11
     year: number;
   };
+  isFriday: boolean;
 }
 
 export interface CurrentWaqtInfo {

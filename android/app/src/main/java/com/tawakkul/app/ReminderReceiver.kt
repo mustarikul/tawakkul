@@ -32,13 +32,21 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
+class WidgetBoundaryReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        WidgetScheduler.refreshAllAndSchedule(context)
+    }
+}
+
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val updateIntent = Intent(context, QuickTrackerWidgetProvider::class.java).apply {
-                action = "android.appwidget.action.APPWIDGET_UPDATE"
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED -> {
+                WidgetScheduler.refreshAllAndSchedule(context)
             }
-            context.sendBroadcast(updateIntent)
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.tawakkul.app
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -12,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.SystemClock
 import android.widget.RemoteViews
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.toArgb
@@ -20,6 +22,50 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+object WidgetScheduler {
+    private const val REQ_BOUNDARY = 9001
+
+    fun refreshAllAndSchedule(context: Context) {
+        val manager = AppWidgetManager.getInstance(context)
+        val qtIds = manager.getAppWidgetIds(ComponentName(context, QuickTrackerWidgetProvider::class.java))
+        if (qtIds.isNotEmpty()) QuickTrackerWidgetProvider().onUpdate(context, manager, qtIds)
+
+        val cdIds = manager.getAppWidgetIds(ComponentName(context, CountdownWidgetProvider::class.java))
+        if (cdIds.isNotEmpty()) CountdownWidgetProvider().onUpdate(context, manager, cdIds)
+
+        val ttIds = manager.getAppWidgetIds(ComponentName(context, TimetableWidgetProvider::class.java))
+        if (ttIds.isNotEmpty()) TimetableWidgetProvider().onUpdate(context, manager, ttIds)
+
+        val qbIds = manager.getAppWidgetIds(ComponentName(context, QiblaCompactWidgetProvider::class.java))
+        if (qbIds.isNotEmpty()) QiblaCompactWidgetProvider().onUpdate(context, manager, qbIds)
+
+        if (qtIds.isNotEmpty() || cdIds.isNotEmpty() || ttIds.isNotEmpty() || qbIds.isNotEmpty()) {
+            scheduleNext(context)
+        }
+    }
+
+    fun scheduleNext(context: Context) {
+        try {
+            val state = loadWidgetState(context)
+            val nowMs = System.currentTimeMillis()
+            val boundaryMs = PrayerEngine.nextBoundaryMs(nowMs, state.schedule)
+            // Refresh wavy bar & percentage every 5 min OR at the exact prayer/prohibited boundary, whichever comes first
+            val nextRefreshMs = minOf(boundaryMs, nowMs + 5 * 60_000L).coerceAtLeast(nowMs + 30_000L)
+
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, WidgetBoundaryReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(
+                context,
+                REQ_BOUNDARY,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC, nextRefreshMs, pi)
+        } catch (_: Exception) {
+        }
+    }
+}
 
 private data class WidgetState(
     val schedule: DailySchedule,
@@ -67,7 +113,7 @@ private fun loadWidgetState(context: Context): WidgetState {
         ThemeMode.DARK -> true
     }
 
-    val isProhibited = active.prohibited != null || prefs.getBoolean("is_prohibited", false)
+    val isProhibited = active.prohibited != null
     val phase = active.phase
     val scheme = resolveWidgetColors(
         colorSource = colorSource,
@@ -428,7 +474,7 @@ class QuickTrackerWidgetProvider : AppWidgetProvider() {
             setInt(R.id.qt_bg, "setColorFilter", c.surfaceContainerHighest.toArgb())
             setInt(R.id.qt_fraction_bg, "setColorFilter", c.surface.toArgb())
 
-            val waqtTitle = if (langBn) selectedWaqt.displayBn else selectedWaqt.displayEn
+            val waqtTitle = PrayerEngine.waqtLabel(selectedWaqt, state.schedule.isFriday, langBn)
             val timeText = PrayerEngine.formatTimeLocalized(waqtStartMs(state.schedule, selectedWaqt), langBn)
             val statusText = selectedStatus?.let { if (langBn) it.displayBn else it.displayEn }
                 ?: if (langBn) "অচিহ্নিত" else "Unmarked"
@@ -476,7 +522,7 @@ class QuickTrackerWidgetProvider : AppWidgetProvider() {
                     (if (isSelected) c.primaryContainer else c.surfaceContainerLow).toArgb()
                 )
 
-                setTextViewText(lblId, (if (langBn) waqt.displayBn else waqt.displayEn).take(3))
+                setTextViewText(lblId, PrayerEngine.waqtShortLabel(waqt, state.schedule.isFriday, langBn))
                 setTextColor(
                     lblId,
                     (if (isSelected) c.onPrimaryContainer else c.onSurface).toArgb()
@@ -571,7 +617,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
             setInt(R.id.cd_bg, "setColorFilter", c.primaryContainer.toArgb())
             setOnClickPendingIntent(R.id.cd_bg, openAppIntent(context))
 
-            setTextViewText(R.id.countdown_waqt_name, if (langBn) a.waqt.displayBn else a.waqt.displayEn)
+            setTextViewText(R.id.countdown_waqt_name, PrayerEngine.waqtLabel(a.waqt, s.isFriday, langBn))
             setTextColor(R.id.countdown_waqt_name, c.onPrimaryContainer.toArgb())
 
             val endsPrefix = if (langBn) "শেষ " else "Ends "
@@ -584,7 +630,10 @@ class CountdownWidgetProvider : AppWidgetProvider() {
             )
             setTextColor(R.id.countdown_pct, withAlpha(c.onPrimaryContainer.toArgb(), 0.86f))
 
-            setTextViewText(R.id.countdown_remaining, PrayerEngine.formatHmsLocalized(a.remainingMs, langBn))
+            // Live ticking Chronometer counts down every second directly in Pixel Launcher
+            val targetBase = SystemClock.elapsedRealtime() + a.remainingMs.coerceAtLeast(0L)
+            setChronometerCountDown(R.id.countdown_remaining, true)
+            setChronometer(R.id.countdown_remaining, targetBase, null, true)
             setTextColor(R.id.countdown_remaining, c.onPrimaryContainer.toArgb())
 
             setImageViewBitmap(
@@ -611,6 +660,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
             setTextColor(R.id.countdown_iftar, withAlpha(c.onPrimaryContainer.toArgb(), 0.84f))
         }
         ids.forEach { manager.updateAppWidget(it, views) }
+        WidgetScheduler.scheduleNext(context)
     }
 }
 
@@ -645,7 +695,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             setTextViewText(R.id.tt_hijri, if (langBn) PrayerEngine.bnDigits(hijriStr) else hijriStr)
             setTextColor(R.id.tt_hijri, withAlpha(c.onPrimary.toArgb(), 0.72f))
 
-            setTextViewText(R.id.tt_active_name, if (langBn) a.waqt.displayBn else a.waqt.displayEn)
+            setTextViewText(R.id.tt_active_name, PrayerEngine.waqtLabel(a.waqt, s.isFriday, langBn))
             setTextColor(R.id.tt_active_name, c.onPrimary.toArgb())
 
             setTextViewText(R.id.tt_active_time, PrayerEngine.formatTimeLocalized(waqtStartMs(s, a.waqt), langBn))
@@ -656,7 +706,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
                 val (bgId, nameId, timeId) = triple
                 val eff = effectiveStatus(prefs, s, nowMs, w)
                 setInt(bgId, "setColorFilter", c.surfaceContainerLow.toArgb())
-                setTextViewText(nameId, if (langBn) w.displayBn else w.displayEn)
+                setTextViewText(nameId, PrayerEngine.waqtLabel(w, s.isFriday, langBn))
                 setTextColor(nameId, c.onSurface.toArgb())
                 setTextViewText(timeId, PrayerEngine.formatTimeLocalized(waqtStartMs(s, w), langBn))
                 setTextColor(timeId, c.onSurfaceVariant.toArgb())
@@ -666,6 +716,7 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             }
         }
         ids.forEach { manager.updateAppWidget(it, views) }
+        WidgetScheduler.scheduleNext(context)
     }
 }
 

@@ -10,6 +10,8 @@ export interface TranslationPack {
     settings: string;
   };
   waqts: Record<WaqtId, string>;
+  jumma: string;
+  jummaNote: string;
   extras: {
     sunrise: string;
     sunset: string;
@@ -91,6 +93,8 @@ export interface TranslationPack {
     language: string;
     location: string;
     autoGps: string;
+    gpsActive: string;
+    useGps: string;
     manualLocation: string;
     detectGps: string;
     calculation: string;
@@ -109,6 +113,9 @@ export interface TranslationPack {
     previewNotification: string;
     updates: string;
     checkUpdates: string;
+    downloadUpdate: string;
+    installUpdate: string;
+    downloading: string;
     upToDate: string;
     updateAvailable: string;
     githubRepo: string;
@@ -142,6 +149,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       maghrib: 'Maghrib',
       isha: 'Isha',
     },
+    jumma: 'Jumma',
+    jummaNote: 'Congregation · After Zawal until Asr',
     extras: {
       sunrise: 'Sunrise',
       sunset: 'Sunset',
@@ -223,6 +232,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       language: 'App Language',
       location: 'Location',
       autoGps: 'Automatic GPS',
+      gpsActive: 'GPS Active',
+      useGps: 'Use GPS',
       manualLocation: 'Manual City',
       detectGps: 'Detect current location',
       calculation: 'Prayer Calculation',
@@ -239,12 +250,15 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       silent: 'Silent',
       respectRinger: 'Respect phone ringer mode',
       previewNotification: 'Preview notification',
-      updates: 'Updates & GitHub Releases',
+      updates: 'App Updates',
       checkUpdates: 'Check for updates',
+      downloadUpdate: 'Download update',
+      installUpdate: 'Install update',
+      downloading: 'Downloading update…',
       upToDate: 'You are on the latest release.',
-      updateAvailable: 'New signed APK release available.',
-      githubRepo: 'GitHub Repository (owner/repo)',
-      releasePipeline: 'Signed APK Release Pipeline',
+      updateAvailable: 'New release available.',
+      githubRepo: 'Repository',
+      releasePipeline: 'Release Pipeline',
     },
     days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
@@ -272,6 +286,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       maghrib: 'মাগরিব',
       isha: 'ইশা',
     },
+    jumma: 'জুমুআ',
+    jummaNote: 'জুমুআ · যাওয়ালের পর থেকে আসর',
     extras: {
       sunrise: 'সূর্যোদয়',
       sunset: 'সূর্যাস্ত',
@@ -353,6 +369,8 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       language: 'অ্যাপের ভাষা',
       location: 'অবস্থান',
       autoGps: 'স্বয়ংক্রিয় জিপিএস',
+      gpsActive: 'জিপিএস সক্রিয়',
+      useGps: 'জিপিএস ব্যবহার',
       manualLocation: 'ম্যানুয়াল শহর',
       detectGps: 'বর্তমান অবস্থান খুঁজুন',
       calculation: 'সময় হিসাব পদ্ধতি',
@@ -369,12 +387,15 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       silent: 'নীরব',
       respectRinger: 'ফোনের রিঙ্গার মোড মানুন',
       previewNotification: 'নোটিফিকেশন প্রিভিউ দেখুন',
-      updates: 'আপডেট ও গিটহাব রিলিজ',
+      updates: 'অ্যাপ আপডেট',
       checkUpdates: 'আপডেট খুঁজুন',
+      downloadUpdate: 'আপডেট ডাউনলোড',
+      installUpdate: 'ইনস্টল করুন',
+      downloading: 'আপডেট ডাউনলোড হচ্ছে…',
       upToDate: 'আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন।',
-      updateAvailable: 'নতুন সাইনড APK রিলিজ পাওয়া গেছে।',
-      githubRepo: 'গিটহাব রিপোজিটরি (owner/repo)',
-      releasePipeline: 'সাইনড APK রিলিজ পাইপলাইন',
+      updateAvailable: 'নতুন সংস্করণ পাওয়া গেছে।',
+      githubRepo: 'রিপোজিটরি',
+      releasePipeline: 'রিলিজ পাইপলাইন',
     },
     days: ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'],
     months: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'],

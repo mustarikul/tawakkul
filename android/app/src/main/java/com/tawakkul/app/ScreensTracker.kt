@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +67,7 @@ fun ExpressiveTrackerScreen(
     prayerLog: Map<String, PrayerStatus>,
     onSetStatus: (dateKey: String, waqt: WaqtId, status: PrayerStatus) -> Unit
 ) {
+    val view = LocalView.current
     var days by remember { mutableIntStateOf(7) }
     val sc = statusColors(darkTheme)
     val sdfKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
@@ -153,7 +155,10 @@ fun ExpressiveTrackerScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(bg)
-                                .noRippleClickable { days = range }
+                                .noRippleClickable {
+                                    TawakkulHaptics.segment(view)
+                                    days = range
+                                }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -388,6 +393,7 @@ fun ExpressiveTrackerScreen(
                                         PrayerStatus.QAZA -> PrayerStatus.MISSED
                                         else -> PrayerStatus.IN_TIME
                                     }
+                                    TawakkulHaptics.forStatus(view, next)
                                     onSetStatus(schedule.dateKey, w, next)
                                 }
                                 .padding(vertical = 10.dp),
@@ -395,7 +401,7 @@ fun ExpressiveTrackerScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = (if (langBn) w.displayBn else w.displayEn).take(3),
+                                text = PrayerEngine.waqtShortLabel(w, schedule.isFriday, langBn),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = fg
@@ -477,6 +483,7 @@ fun ExpressiveTrackerScreen(
                                             PrayerStatus.QAZA -> PrayerStatus.MISSED
                                             else -> PrayerStatus.IN_TIME
                                         }
+                                        TawakkulHaptics.forStatus(view, next)
                                         onSetStatus(dateKey, w, next)
                                     },
                                 contentAlignment = Alignment.Center
