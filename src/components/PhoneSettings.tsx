@@ -410,7 +410,7 @@ export function PhoneSettings({
           className="flex h-10 w-full items-center justify-center gap-2 rounded-full text-xs font-bold m3-primary-block cursor-pointer active:scale-95 transition-transform"
         >
           <BellRing className="h-3.5 w-3.5" />
-          <span>{t.settings.testTakbir}</span>
+          <span>{t.settings.previewNotification}</span>
         </button>
       </section>
 

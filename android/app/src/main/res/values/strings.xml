@@ -2,8 +2,12 @@
 <resources>
     <string name="app_name">Tawakkul</string>
     <string name="widget_quick_tracker">Quick Waqt Tracker</string>
+    <string name="widget_quick_tracker_desc">Log today\'s five prayers directly from your home screen.</string>
     <string name="widget_countdown">Live Waqt Countdown</string>
+    <string name="widget_countdown_desc">Live wavy progress bar and remaining time for the active prayer.</string>
     <string name="widget_timetable">Daily Prayer Timetable</string>
+    <string name="widget_timetable_desc">Bento grid showing the active prayer and all upcoming times.</string>
     <string name="widget_qibla">Qibla &amp; Date</string>
+    <string name="widget_qibla_desc">Kaaba bearing with scalloped direction badge and Hijri date.</string>
     <string name="channel_reminders">Prayer Waqt Reminders</string>
 </resources>

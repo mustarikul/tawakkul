@@ -10,7 +10,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -155,7 +153,7 @@ fun ExpressiveTrackerScreen(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(bg)
-                                .clickable { days = range }
+                                .noRippleClickable { days = range }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -384,7 +382,7 @@ fun ExpressiveTrackerScreen(
                                 .weight(1f)
                                 .clip(tileShape)
                                 .background(bg)
-                                .clickable {
+                                .noRippleClickable {
                                     val next = when (eff) {
                                         PrayerStatus.IN_TIME -> PrayerStatus.QAZA
                                         PrayerStatus.QAZA -> PrayerStatus.MISSED
@@ -455,8 +453,7 @@ fun ExpressiveTrackerScreen(
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (isToday) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontFamily = FontFamily.SansSerif
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         WaqtId.entries.forEach { w ->
                             val explicit = prayerLog["${dateKey}_${w.name}"]
@@ -474,7 +471,7 @@ fun ExpressiveTrackerScreen(
                                     .height(32.dp)
                                     .clip(cellShape)
                                     .background(cellBg)
-                                    .clickable {
+                                    .noRippleClickable {
                                         val next = when (eff) {
                                             PrayerStatus.IN_TIME -> PrayerStatus.QAZA
                                             PrayerStatus.QAZA -> PrayerStatus.MISSED

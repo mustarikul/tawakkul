@@ -15,12 +15,13 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,38 +29,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -72,10 +63,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
@@ -83,6 +75,16 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+@Composable
+fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier {
+    val interactionSource = remember { MutableInteractionSource() }
+    return this.clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick
+    )
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -152,7 +154,6 @@ fun ExpressiveQiblaScreen(
             )
         }
 
-        // Sculptural Astrolabe Dial Card
         Surface(
             color = if (aligned) sc.inTimeContainer else MaterialTheme.colorScheme.primaryContainer,
             contentColor = if (aligned) sc.onInTimeContainer else MaterialTheme.colorScheme.onPrimaryContainer,
@@ -185,7 +186,6 @@ fun ExpressiveQiblaScreen(
                         }
                     }
 
-                    // Spinning scalloped hub
                     Box(
                         modifier = Modifier
                             .size(162.dp)
@@ -223,7 +223,6 @@ fun ExpressiveQiblaScreen(
             }
         }
 
-        // Bearing & Distance Tiles
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
@@ -234,10 +233,8 @@ fun ExpressiveQiblaScreen(
                     Text(if (langBn) "কৌণিক দিক" else "Bearing", style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = if (langBn) "${PrayerEngine.bnDigits(bearing.roundToInt().toString())}°" else "${bearing.roundToInt()}°",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                        fontFamily = FontFamily.SansSerif
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", fontSize = 26.sp),
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
@@ -250,16 +247,13 @@ fun ExpressiveQiblaScreen(
                     Text(if (langBn) "দূরত্ব" else "Distance", style = MaterialTheme.typography.labelMedium)
                     Text(
                         text = if (langBn) "${PrayerEngine.bnDigits(distance.toString())} কিমি" else "$distance km",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                        fontFamily = FontFamily.SansSerif
+                        style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum", fontSize = 24.sp),
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
             }
         }
 
-        // Manual compass preview fallback slider (always handy for checking bearing)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(24.dp),
@@ -287,7 +281,7 @@ fun ExpressiveQiblaScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ExpressiveSettingsScreen(
     themeMode: ThemeMode,
@@ -296,8 +290,8 @@ fun ExpressiveSettingsScreen(
     onColorSource: (ColorSource) -> Unit,
     customPalette: CustomPalette,
     onCustomPalette: (CustomPalette) -> Unit,
-    simulateProhibited: Boolean,
-    onSimulateProhibited: (Boolean) -> Unit,
+    previewPhase: String?,
+    onPreviewPhase: (String?) -> Unit,
     langBn: Boolean,
     onLangBn: (Boolean) -> Unit,
     fontScale: Float,
@@ -315,8 +309,6 @@ fun ExpressiveSettingsScreen(
     onAlertMode: (String) -> Unit,
     notificationTone: String,
     onNotificationTone: (String) -> Unit,
-    respectRinger: Boolean,
-    onRespectRinger: (Boolean) -> Unit,
     onPreviewNotification: () -> Unit,
     githubRepo: String,
     onGithubRepo: (String) -> Unit,
@@ -324,344 +316,618 @@ fun ExpressiveSettingsScreen(
     updateMessage: String?,
     onCheckUpdate: () -> Unit
 ) {
+    var cityQuery by remember { mutableStateOf("") }
+    var methodMenuOpen by remember { mutableStateOf(false) }
+
+    val filteredCities = remember(cityQuery) {
+        if (cityQuery.isBlank()) PrayerEngine.cityPresets
+        else PrayerEngine.cityPresets.filter {
+            it.name.contains(cityQuery, ignoreCase = true) ||
+                it.country.contains(cityQuery, ignoreCase = true)
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
             text = if (langBn) "সেটিংস" else "Settings",
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold
+            fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(top = 4.dp)
         )
 
-        // SECTION 1: Appearance & Expressive Colors
-        SettingsSectionCard(
-            title = if (langBn) "থিম ও রঙ" else "Appearance & Colors",
-            icon = { Icon(Icons.Rounded.Palette, null, modifier = Modifier.size(18.dp)) }
+        // CARD 1: Theme Mode + Color Palette Source + Live Swatches
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ThemeMode.entries.forEach { m ->
-                    val active = themeMode == m
-                    val icon = when (m) {
-                        ThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
-                        ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                        ThemeMode.DARK -> Icons.Rounded.DarkMode
-                    }
-                    PillOptionButton(
-                        label = if (langBn) m.labelBn else m.labelEn,
-                        selected = active,
-                        onClick = { onThemeMode(m) },
-                        modifier = Modifier.weight(1f),
-                        icon = { Icon(icon, null, modifier = Modifier.size(15.dp)) }
-                    )
-                }
-            }
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (langBn) "থিম মোড" else "Theme Mode",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SegmentedPillTrack(
+                    options = ThemeMode.entries.map { it to (if (langBn) it.labelBn else it.labelEn) },
+                    selected = themeMode,
+                    onSelect = onThemeMode
+                )
 
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = if (langBn) "রঙের উৎস" else "Color source",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ColorSource.entries.forEach { s ->
-                    PillOptionButton(
-                        label = if (langBn) s.labelBn else s.labelEn,
-                        selected = colorSource == s,
-                        onClick = { onColorSource(s) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (langBn) "রঙের প্যালেট উৎস" else "Color Palette Source",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                SegmentedPillTrack(
+                    options = ColorSource.entries.map { it to (if (langBn) it.labelBn else it.labelEn) },
+                    selected = colorSource,
+                    onSelect = onColorSource
+                )
 
-            if (colorSource == ColorSource.CUSTOM) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CustomPalette.entries.forEach { p ->
-                        val selected = customPalette == p
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { onCustomPalette(p) }
-                        ) {
-                            Box(
+                if (colorSource == ColorSource.PRAYER_TIME) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        prayerPhaseChips.forEach { chip ->
+                            val isSelected = previewPhase == chip.id
+                            Row(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(if (selected) RoundedCornerShape(14.dp) else CircleShape)
-                                    .background(p.seed)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 0.dp,
-                                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                        shape = if (selected) RoundedCornerShape(14.dp) else CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerLow
+                                    )
+                                    .noRippleClickable {
+                                        onPreviewPhase(if (isSelected) null else chip.id)
+                                    }
+                                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(chip.swatch)
+                                )
+                                Text(
+                                    text = chip.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
                             }
-                            Text(p.label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                } else if (colorSource == ColorSource.CUSTOM) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CustomPalette.entries.chunked(3).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { p ->
+                                    val active = customPalette == p
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(
+                                                if (active) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceContainerLow
+                                            )
+                                            .noRippleClickable { onCustomPalette(p) }
+                                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(p.swatch),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (active) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = p.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                            else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (langBn) "নিষিদ্ধ সময়ের বারগান্ডি থিম প্রিভিউ" else "Preview prohibited burgundy theme",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
+        // CARD 2: Language & Font Size
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SegmentedPillTrack(
+                    options = listOf(false to "English", true to "বাংলা"),
+                    selected = langBn,
+                    onSelect = onLangBn
                 )
-                Switch(checked = simulateProhibited, onCheckedChange = onSimulateProhibited)
-            }
-
-            Text(
-                text = if (langBn) "ফন্টের আকার" else "Font size",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    0.92f to (if (langBn) "ছোট" else "Small"),
-                    1.0f to (if (langBn) "স্বাভাবিক" else "Standard"),
-                    1.12f to (if (langBn) "বড়" else "Large")
-                ).forEach { (sc, label) ->
-                    PillOptionButton(
-                        label = label,
-                        selected = abs(fontScale - sc) < 0.03f,
-                        onClick = { onFontScale(sc) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (langBn) "বাংলা ভাষা" else "Bangla language (বাংলা)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
+                SegmentedPillTrack(
+                    options = listOf(
+                        0.92f to (if (langBn) "ছোট" else "Small"),
+                        1.0f to (if (langBn) "স্বাভাবিক" else "Standard"),
+                        1.10f to (if (langBn) "বড়" else "Large")
+                    ),
+                    selected = when {
+                        fontScale < 0.96f -> 0.92f
+                        fontScale > 1.05f -> 1.10f
+                        else -> 1.0f
+                    },
+                    onSelect = onFontScale
                 )
-                Switch(checked = langBn, onCheckedChange = onLangBn)
             }
         }
 
-        // SECTION 2: Location
-        SettingsSectionCard(
-            title = if (langBn) "অবস্থান" else "Location",
-            icon = { Icon(Icons.Rounded.LocationOn, null, modifier = Modifier.size(18.dp)) }
+        // CARD 3: Location, Method Dropdown & Madhab
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Button(onClick = onRequestGps, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.MyLocation, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (langBn) "বর্তমান জিপিএস অবস্থান নিন" else "Use current GPS location")
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                PrayerEngine.cityPresets.forEach { city ->
-                    PillOptionButton(
-                        label = city.name,
-                        selected = selectedCityName == city.name,
-                        onClick = { onSelectCity(city) }
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (langBn) "অবস্থান" else "Location",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .noRippleClickable(onClick = onRequestGps)
+                            .padding(horizontal = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.MyLocation,
+                            null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "GPS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
                 }
-            }
-        }
 
-        // SECTION 3: Prayer Calculation
-        SettingsSectionCard(
-            title = if (langBn) "সময় হিসাব পদ্ধতি" else "Calculation & Madhab"
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CalcMethod.entries.forEach { cm ->
-                    PillOptionButton(
-                        label = cm.name.lowercase().replaceFirstChar { it.uppercase() },
-                        selected = calcMethod == cm,
-                        onClick = { onCalcMethod(cm) }
-                    )
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Madhab.entries.forEach { m ->
-                    PillOptionButton(
-                        label = if (m == Madhab.HANAFI) "Hanafi (2×)" else "Shafi'i (1×)",
-                        selected = madhab == m,
-                        onClick = { onMadhab(m) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // SECTION 4: Reminders & Notification Preview
-        SettingsSectionCard(
-            title = if (langBn) "রিমাইন্ডার" else "Waqt-End Reminders",
-            icon = { Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(18.dp)) }
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(5, 10, 15, 30, 45).forEach { m ->
-                    PillOptionButton(
-                        label = "${m}m",
-                        selected = reminderMinutes == m,
-                        onClick = { onReminderMinutes(m) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    Triple("sound", if (langBn) "শব্দ" else "Sound", Icons.Rounded.VolumeUp),
-                    Triple("vibrate", if (langBn) "ভাইব্রেট" else "Vibrate", Icons.Rounded.Vibration),
-                    Triple("silent", if (langBn) "নীরব" else "Silent", Icons.Rounded.VolumeOff)
-                ).forEach { (id, label, icon) ->
-                    PillOptionButton(
-                        label = label,
-                        selected = alertMode == id,
-                        onClick = { onAlertMode(id) },
-                        modifier = Modifier.weight(1f),
-                        icon = { Icon(icon, null, modifier = Modifier.size(15.dp)) }
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf("chime" to "Chime", "bell" to "Soft Bell", "pulse" to "Warm Pulse", "system" to "Default").forEach { (id, label) ->
-                    PillOptionButton(
-                        label = label,
-                        selected = notificationTone == id,
-                        onClick = { onNotificationTone(id) }
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (langBn) "ফোনের রিঙ্গার মোড মানুন" else "Respect phone ringer state",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
+                // Filled rounded search input (no outline)
+                FilledInputBox(
+                    value = cityQuery,
+                    onValueChange = { cityQuery = it },
+                    placeholder = if (langBn) "শহর খুঁজুন" else "Manual City"
                 )
-                Switch(checked = respectRinger, onCheckedChange = onRespectRinger)
-            }
 
-            Button(onClick = onPreviewNotification, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Rounded.NotificationsActive, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (langBn) "নোটিফিকেশন প্রিভিউ দেখুন" else "Preview notification")
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    filteredCities.forEach { city ->
+                        val active = selectedCityName == city.name
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                                .noRippleClickable { onSelectCity(city) }
+                                .padding(horizontal = 13.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = city.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                // Calculation Method Dropdown
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .noRippleClickable { methodMenuOpen = true }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = calcMethod.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.Rounded.KeyboardArrowDown,
+                            null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = methodMenuOpen,
+                        onDismissRequest = { methodMenuOpen = false }
+                    ) {
+                        CalcMethod.entries.forEach { method ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = method.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (method == calcMethod) FontWeight.ExtraBold else FontWeight.Medium
+                                    )
+                                },
+                                onClick = {
+                                    onCalcMethod(method)
+                                    methodMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Madhab 2-column pill buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        Madhab.SHAFI to "Shafi'i (1×)",
+                        Madhab.HANAFI to "Hanafi (2×)"
+                    ).forEach { (m, label) ->
+                        val active = madhab == m
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                                .noRippleClickable { onMadhab(m) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // SECTION 5: GitHub Releases Updater
-        SettingsSectionCard(
-            title = if (langBn) "আপডেট" else "Updates",
-            icon = { Icon(Icons.Rounded.SystemUpdate, null, modifier = Modifier.size(18.dp)) }
+        // CARD 4: Waqt-End Reminders & Distinct Notification Tones
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            OutlinedTextField(
-                value = githubRepo,
-                onValueChange = onGithubRepo,
-                label = { Text("GitHub Repo (owner/repo)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(18.dp)
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = onCheckUpdate, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.SystemUpdate, null, modifier = Modifier.size(17.dp))
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (langBn) "রিমাইন্ডার" else "Waqt-End Reminders",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (langBn) "${PrayerEngine.bnDigits(reminderMinutes.toString())}m" else "${reminderMinutes}m",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+
+                // 5-10-15-20-30 minute pills
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 20, 30).forEach { mins ->
+                        val active = reminderMinutes == mins
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                                .noRippleClickable { onReminderMinutes(mins) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (langBn) PrayerEngine.bnDigits(mins.toString()) else "$mins",
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                SegmentedPillTrack(
+                    options = listOf(
+                        "sound" to (if (langBn) "শব্দ" else "Sound"),
+                        "vibrate" to (if (langBn) "ভাইব্রেট" else "Vibrate"),
+                        "silent" to (if (langBn) "নীরব" else "Silent")
+                    ),
+                    selected = alertMode,
+                    onSelect = onAlertMode
+                )
+
+                // 2x2 Grid of genuinely distinct synthesized tone buttons
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NotificationTonePlayer.tones.chunked(2).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            row.forEach { tone ->
+                                val active = notificationTone == tone.id
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(38.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (active) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceContainerLow
+                                        )
+                                        .noRippleClickable { onNotificationTone(tone.id) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tone.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                        else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Full-width Preview notification button (pushes real Android notification!)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                        .noRippleClickable(onClick = onPreviewNotification),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.NotificationsActive,
+                        null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(Modifier.width(8.dp))
-                    Text("Check Updates (v${BuildConfig.VERSION_NAME})")
+                    Text(
+                        text = if (langBn) "নোটিফিকেশন প্রিভিউ" else "Preview notification",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
                 }
-                if (checkingUpdates) ContainedLoadingIndicator()
             }
-            updateMessage?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        // CARD 5: Updates & GitHub Releases
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (langBn) "আপডেট ও গিটহাব রিলিজ" else "Updates & GitHub Releases",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                FilledInputBox(
+                    value = githubRepo,
+                    onValueChange = onGithubRepo,
+                    placeholder = "owner/tawakkul"
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .noRippleClickable(onClick = onCheckUpdate),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (langBn) "আপডেট চেক করুন" else "Check for updates",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                    if (checkingUpdates) ContainedLoadingIndicator()
+                }
+                updateMessage?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SettingsSectionCard(
-    title: String,
-    icon: (@Composable () -> Unit)? = null,
-    content: @Composable () -> Unit
+private fun <T> SegmentedPillTrack(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(28.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                icon?.invoke()
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
-            }
-            content()
-        }
-    }
-}
-
-@Composable
-private fun PillOptionButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    icon: (@Composable () -> Unit)? = null
-) {
-    val bg by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        label = "pill_bg"
-    )
-    val fg by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        label = "pill_fg"
-    )
     Row(
-        modifier = modifier
-            .height(40.dp)
-            .clip(if (selected) RoundedCornerShape(14.dp) else CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        icon?.let {
-            CompositionLocalProvider(LocalContentColor provides fg) {
-                it()
+        options.forEach { (value, label) ->
+            val active = value == selected
+            val bg by animateColorAsState(
+                if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                label = "seg_bg"
+            )
+            val fg by animateColorAsState(
+                if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                label = "seg_fg"
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .noRippleClickable { onSelect(value) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1
+                )
             }
-            Spacer(Modifier.width(5.dp))
         }
-        Text(
-            text = label,
-            color = fg,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
+    }
+}
+
+@Composable
+private fun FilledInputBox(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = MaterialTheme.typography.bodySmall.copy(
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }

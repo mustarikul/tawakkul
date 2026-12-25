@@ -31,14 +31,15 @@ enum class PrayerStatus(val displayEn: String, val displayBn: String) {
 }
 
 enum class CalcMethod(val label: String, val fajrAngle: Double, val ishaAngle: Double?, val ishaMinutes: Int?) {
-    KARACHI("Karachi (South Asia)", 18.0, 18.0, null),
+    KARACHI("University of Islamic Sciences, Karachi", 18.0, 18.0, null),
     MWL("Muslim World League", 18.0, 17.0, null),
-    ISNA("ISNA (North America)", 15.0, 15.0, null),
-    MAKKAH("Umm al-Qura, Makkah", 18.5, null, 90),
-    EGYPT("Egyptian Survey", 19.5, 17.5, null),
-    SINGAPORE("MUIS Singapore", 20.0, 18.0, null),
-    TURKEY("Diyanet Türkiye", 18.0, 17.0, null),
-    TEHRAN("Tehran", 17.7, 14.0, null)
+    ISNA("Islamic Society of North America", 15.0, 15.0, null),
+    MAKKAH("Umm al-Qura University, Makkah", 18.5, null, 90),
+    EGYPT("Egyptian General Authority of Survey", 19.5, 17.5, null),
+    SINGAPORE("Majlis Ugama Islam Singapura", 20.0, 18.0, null),
+    TURKEY("Diyanet İşleri Başkanlığı", 18.0, 17.0, null),
+    TEHRAN("Institute of Geophysics, Tehran", 17.7, 14.0, null),
+    JAFARI("Shia Ithna-Ashari (Jafari)", 16.0, 14.0, null)
 }
 
 enum class Madhab(val label: String, val shadowFactor: Int) {
@@ -326,15 +327,18 @@ object PrayerEngine {
     data class CityPreset(val name: String, val country: String, val lat: Double, val lng: Double)
 
     val cityPresets = listOf(
-        CityPreset("Dhaka", "BD", 23.8103, 90.4125),
-        CityPreset("Chittagong", "BD", 22.3569, 91.7832),
-        CityPreset("Sylhet", "BD", 24.8949, 91.8687),
-        CityPreset("Makkah", "SA", 21.4225, 39.8262),
-        CityPreset("Madinah", "SA", 24.4672, 39.6111),
-        CityPreset("Istanbul", "TR", 41.0082, 28.9784),
-        CityPreset("Kuala Lumpur", "MY", 3.1390, 101.6869),
-        CityPreset("London", "UK", 51.5072, -0.1276),
-        CityPreset("New York", "US", 40.7128, -74.0060)
+        CityPreset("Dhaka", "Bangladesh", 23.8103, 90.4125),
+        CityPreset("Chattogram", "Bangladesh", 22.3569, 91.7832),
+        CityPreset("Sylhet", "Bangladesh", 24.8949, 91.8687),
+        CityPreset("Rajshahi", "Bangladesh", 24.3745, 88.6042),
+        CityPreset("Makkah", "Saudi Arabia", 21.3891, 39.8579),
+        CityPreset("Madinah", "Saudi Arabia", 24.5247, 39.5692),
+        CityPreset("London", "United Kingdom", 51.5072, -0.1276),
+        CityPreset("New York", "United States", 40.7128, -74.0060),
+        CityPreset("Istanbul", "Türkiye", 41.0082, 28.9784),
+        CityPreset("Kuala Lumpur", "Malaysia", 3.1390, 101.6869),
+        CityPreset("Tokyo", "Japan", 35.6762, 139.6503),
+        CityPreset("Dubai", "UAE", 25.2048, 55.2708)
     )
 
     private data class Tuple6<A, B, C, D, E, F>(

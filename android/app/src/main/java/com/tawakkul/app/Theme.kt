@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -12,6 +13,46 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+val PlusJakartaSans = FontFamily(
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold)
+)
+
+val NotoSansBengali = FontFamily(
+    Font(R.font.noto_sans_bengali_regular, FontWeight.Normal),
+    Font(R.font.noto_sans_bengali_regular, FontWeight.Medium),
+    Font(R.font.noto_sans_bengali_regular, FontWeight.SemiBold),
+    Font(R.font.noto_sans_bengali_regular, FontWeight.Bold),
+    Font(R.font.noto_sans_bengali_regular, FontWeight.ExtraBold)
+)
+
+fun tawakkulTypography(langBn: Boolean): Typography {
+    val family = if (langBn) NotoSansBengali else PlusJakartaSans
+    return Typography(
+        displaySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 32.sp, lineHeight = 36.sp, letterSpacing = (-0.5).sp),
+        headlineLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 32.sp, letterSpacing = (-0.4).sp),
+        headlineMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.3).sp),
+        headlineSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
+        titleLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, lineHeight = 23.sp),
+        titleMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 21.sp),
+        titleSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp),
+        bodyLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp),
+        bodyMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 18.sp),
+        bodySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+        labelLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 16.sp),
+        labelMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 15.sp),
+        labelSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 14.sp)
+    )
+}
 
 enum class ThemeMode(val labelEn: String, val labelBn: String) {
     SYSTEM("System", "সিস্টেম"),
@@ -25,14 +66,26 @@ enum class ColorSource(val labelEn: String, val labelBn: String) {
     CUSTOM("Custom", "কাস্টম")
 }
 
-enum class CustomPalette(val label: String, val seed: Color) {
-    BRONZE_MOSQUE("Bronze", Color(0xFF8F4F12)),
-    EMERALD_SANCTUARY("Emerald", Color(0xFF0E6B4F)),
-    TWILIGHT_INDIGO("Indigo", Color(0xFF3E4FA3)),
-    OLIVE_SAGE("Olive", Color(0xFF4D6A35)),
-    DAMASK_ROSE("Rose", Color(0xFF963858)),
-    SANDSTONE_CLAY("Clay", Color(0xFF9E4B2B))
+enum class CustomPalette(val label: String, val swatch: Color) {
+    BRONZE_MOSQUE("Mosque", Color(0xFFA66D2E)),
+    EMERALD_SANCTUARY("Emerald", Color(0xFF146B52)),
+    TWILIGHT_INDIGO("Twilight", Color(0xFF3C4B9A)),
+    DESERT_SAGE("Olive", Color(0xFF4E6B38)),
+    DAMASK_ROSE("Damask", Color(0xFF923B58)),
+    SANDSTONE_CLAY("Sandstone", Color(0xFF9C4E2C))
 }
+
+data class PrayerPhaseChip(val id: String, val label: String, val swatch: Color)
+
+val prayerPhaseChips = listOf(
+    PrayerPhaseChip("fajr", "Fajr", Color(0xFF43558C)),
+    PrayerPhaseChip("sunrise", "Morning", Color(0xFF9B650D)),
+    PrayerPhaseChip("dhuhr", "Dhuhr", Color(0xFF006874)),
+    PrayerPhaseChip("asr", "Asr", Color(0xFF9B561B)),
+    PrayerPhaseChip("maghrib", "Maghrib", Color(0xFFC2521E)),
+    PrayerPhaseChip("isha", "Isha", Color(0xFF575592)),
+    PrayerPhaseChip("night", "Tahajjud", Color(0xFF465D91))
+)
 
 data class SemanticStatusColors(
     val inTime: Color,
@@ -118,60 +171,15 @@ fun statusOnContainer(status: PrayerStatus, darkTheme: Boolean): Color {
     }
 }
 
-private val ProhibitedLight = lightColorScheme(
-    primary = Color(0xFF7B112B),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFBD7DF),
-    onPrimaryContainer = Color(0xFF3B0212),
-    secondary = Color(0xFF754D56),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF9DCE1),
-    onSecondaryContainer = Color(0xFF2C1118),
-    tertiary = Color(0xFF7C5432),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFE0C7),
-    onTertiaryContainer = Color(0xFF2C1600),
-    background = Color(0xFFFBF3F4),
-    surface = Color(0xFFFBF3F4),
-    surfaceContainerLow = Color(0xFFF6EBED),
-    surfaceContainer = Color(0xFFF0E2E5),
-    surfaceContainerHigh = Color(0xFFE8D8DB),
-    surfaceContainerHighest = Color(0xFFDFCDD1),
-    onSurface = Color(0xFF241417),
-    onSurfaceVariant = Color(0xFF5A3F45)
-)
-
-private val ProhibitedDark = darkColorScheme(
-    primary = Color(0xFFFFB2C0),
-    onPrimary = Color(0xFF54061B),
-    primaryContainer = Color(0xFF6E0D26),
-    onPrimaryContainer = Color(0xFFFFD9DF),
-    secondary = Color(0xFFE6BCC4),
-    onSecondary = Color(0xFF422129),
-    secondaryContainer = Color(0xFF58363E),
-    onSecondaryContainer = Color(0xFFFFD9DF),
-    tertiary = Color(0xFFF0BA8E),
-    onTertiary = Color(0xFF44260E),
-    tertiaryContainer = Color(0xFF5E3B1D),
-    onTertiaryContainer = Color(0xFFFFDCC0),
-    background = Color(0xFF1B0B0F),
-    surface = Color(0xFF1B0B0F),
-    surfaceContainerLow = Color(0xFF251116),
-    surfaceContainer = Color(0xFF2D151B),
-    surfaceContainerHigh = Color(0xFF381C23),
-    surfaceContainerHighest = Color(0xFF45242D),
-    onSurface = Color(0xFFF5E0E4),
-    onSurfaceVariant = Color(0xFFD9BCC2)
-)
-
+// EXACT tokens synced 1:1 with src/lib/themes.ts
 private data class PaletteTokens(
     val primaryL: Long, val primaryContainerL: Long, val onPrimaryContainerL: Long,
-    val secondaryContainerL: Long, val onSecondaryContainerL: Long,
+    val secondaryL: Long, val secondaryContainerL: Long, val onSecondaryContainerL: Long,
     val tertiaryL: Long, val tertiaryContainerL: Long, val onTertiaryContainerL: Long,
     val bgL: Long, val lowL: Long, val midL: Long, val highL: Long, val highestL: Long,
     val onSurfL: Long, val onSurfVarL: Long,
     val primaryD: Long, val onPrimaryD: Long, val primaryContainerD: Long, val onPrimaryContainerD: Long,
-    val secondaryContainerD: Long, val onSecondaryContainerD: Long,
+    val secondaryD: Long, val onSecondaryD: Long, val secondaryContainerD: Long, val onSecondaryContainerD: Long,
     val tertiaryD: Long, val tertiaryContainerD: Long, val onTertiaryContainerD: Long,
     val bgD: Long, val lowD: Long, val midD: Long, val highD: Long, val highestD: Long,
     val onSurfD: Long, val onSurfVarD: Long
@@ -183,11 +191,12 @@ private fun PaletteTokens.toColorScheme(isDark: Boolean): ColorScheme =
         onPrimary = Color(onPrimaryD),
         primaryContainer = Color(primaryContainerD),
         onPrimaryContainer = Color(onPrimaryContainerD),
-        secondary = Color(onSecondaryContainerD),
+        secondary = Color(secondaryD),
+        onSecondary = Color(onSecondaryD),
         secondaryContainer = Color(secondaryContainerD),
         onSecondaryContainer = Color(onSecondaryContainerD),
         tertiary = Color(tertiaryD),
-        onTertiary = Color(onPrimaryD),
+        onTertiary = Color(onSecondaryD),
         tertiaryContainer = Color(tertiaryContainerD),
         onTertiaryContainer = Color(onTertiaryContainerD),
         background = Color(bgD),
@@ -203,7 +212,8 @@ private fun PaletteTokens.toColorScheme(isDark: Boolean): ColorScheme =
         onPrimary = Color.White,
         primaryContainer = Color(primaryContainerL),
         onPrimaryContainer = Color(onPrimaryContainerL),
-        secondary = Color(primaryL),
+        secondary = Color(secondaryL),
+        onSecondary = Color.White,
         secondaryContainer = Color(secondaryContainerL),
         onSecondaryContainer = Color(onSecondaryContainerL),
         tertiary = Color(tertiaryL),
@@ -220,60 +230,109 @@ private fun PaletteTokens.toColorScheme(isDark: Boolean): ColorScheme =
         onSurfaceVariant = Color(onSurfVarL)
     )
 
+private val ProhibitedTokens = PaletteTokens(
+    0xFF7B112B, 0xFFFBD7DF, 0xFF3B0212, 0xFF754D56, 0xFFF9DCE1, 0xFF2C1118, 0xFF7C5432, 0xFFFFE0C7, 0xFF2C1600,
+    0xFFFBF3F4, 0xFFF6EBED, 0xFFF0E2E5, 0xFFE8D8DB, 0xFFDFCDD1, 0xFF241417, 0xFF5A3F45,
+    0xFFFFB2C0, 0xFF54061B, 0xFF6E0D26, 0xFFFFD9DF, 0xFFE6BCC4, 0xFF43252C, 0xFF58363E, 0xFFFFD9DF, 0xFFF0BA8E, 0xFF5E3B1D, 0xFFFFDCC0,
+    0xFF1B0B0F, 0xFF251116, 0xFF2D151B, 0xFF381C23, 0xFF45242D, 0xFFF5E0E4, 0xFFD9BCC2
+)
+
+private val SystemTokens = PaletteTokens(
+    0xFF4C662B, 0xFFCDEDA3, 0xFF102000, 0xFF586249, 0xFFDCE7C8, 0xFF151E0B, 0xFF386663, 0xFFBCECE7, 0xFF00201E,
+    0xFFF9FAEF, 0xFFF3F4E9, 0xFFEEEFE3, 0xFFE8E9DE, 0xFFE2E3D8, 0xFF1A1C16, 0xFF44483D,
+    0xFFB1D18A, 0xFF1F3701, 0xFF354E16, 0xFFCDEDA3, 0xFFBFCBAD, 0xFF2A331E, 0xFF404A33, 0xFFDCE7C8, 0xFFA0D0CB, 0xFF1F4E4B, 0xFFBCECE7,
+    0xFF12140E, 0xFF1A1C16, 0xFF1E201A, 0xFF282B24, 0xFF33362E, 0xFFE2E3D8, 0xFFC5C8BA
+)
+
 private val FajrTokens = PaletteTokens(
-    0xFF3E5694, 0xFFDCE3FF, 0xFF0A1D4D, 0xFFE0E5F5, 0xFF19223B, 0xFF6B5387, 0xFFF0DBFF, 0xFF28143D,
-    0xFFF7F8FD, 0xFFF0F2FA, 0xFFE8ECF7, 0xFFE0E5F2, 0xFFD6DCEC, 0xFF1A1D26, 0xFF4B5164,
-    0xFFB4C5FF, 0xFF0F2761, 0xFF253C78, 0xFFDCE3FF, 0xFF333D58, 0xFFDEE4F7, 0xFFD8B9F8, 0xFF4F3869, 0xFFF0DBFF,
-    0xFF11131B, 0xFF191C25, 0xFF21242F, 0xFF2B2F3C, 0xFF363A49, 0xFFE3E6F0, 0xFFC0C5D6
+    0xFF43558C, 0xFFD9E2FF, 0xFF001946, 0xFF575E71, 0xFFDCE2F9, 0xFF141B2C, 0xFF715573, 0xFFFCD7FA, 0xFF29132D,
+    0xFFF9F9FF, 0xFFF3F3FA, 0xFFEDEDF4, 0xFFE7E8EE, 0xFFE2E2E9, 0xFF1A1B20, 0xFF44474F,
+    0xFFB0C6FF, 0xFF11295E, 0xFF2B3E74, 0xFFD9E2FF, 0xFFC0C6DC, 0xFF293041, 0xFF404659, 0xFFDCE2F9, 0xFFDFBCDF, 0xFF583E5A, 0xFFFCD7FA,
+    0xFF111318, 0xFF1A1B20, 0xFF1E1F25, 0xFF282A2F, 0xFF33353A, 0xFFE2E2E9, 0xFFC4C6D0
+)
+
+private val SunriseTokens = PaletteTokens(
+    0xFF9B650D, 0xFFFFDFB2, 0xFF2D1A00, 0xFF725A40, 0xFFFEDDBC, 0xFF291805, 0xFF57643A, 0xFFDAEAB4, 0xFF161F02,
+    0xFFFFF8F1, 0xFFF9F1E7, 0xFFF3EBE1, 0xFFEDE5DB, 0xFFE7DFD5, 0xFF201A13, 0xFF514539,
+    0xFFF9BE6B, 0xFF4B2D00, 0xFF6C4300, 0xFFFFDFB2, 0xFFE0C1A2, 0xFF402C16, 0xFF58422B, 0xFFFEDDBC, 0xFFBECB99, 0xFF3F4B25, 0xFFDAEAB4,
+    0xFF17120D, 0xFF201A14, 0xFF241E18, 0xFF2F2821, 0xFF3A322B, 0xFFECE0D4, 0xFFD5C4B4
 )
 
 private val DhuhrTokens = PaletteTokens(
-    0xFF006874, 0xFFBDEFF7, 0xFF001F24, 0xFFD4E9EC, 0xFF0F282C, 0xFF4B5F88, 0xFFDDE4FF, 0xFF0C1C3C,
-    0xFFF3FAFA, 0xFFEBF4F5, 0xFFE2EEF0, 0xFFD9E7E9, 0xFFCFE0E2, 0xFF141E20, 0xFF435356,
-    0xFF81D3E0, 0xFF00363D, 0xFF004F58, 0xFFBDEFF7, 0xFF284145, 0xFFD2E8EC, 0xFFB8C9F2, 0xFF32466E, 0xFFDDE4FF,
-    0xFF0C1415, 0xFF141D1F, 0xFF1B2628, 0xFF253133, 0xFF303C3E, 0xFFDBE7E9, 0xFFB5C7CA
+    0xFF006874, 0xFF9EEFFD, 0xFF001F24, 0xFF4A6267, 0xFFCDE7EC, 0xFF051F23, 0xFF525E7D, 0xFFDAE2FF, 0xFF0E1B37,
+    0xFFF5FAFB, 0xFFEFF5F6, 0xFFE9EFF0, 0xFFE3E9EA, 0xFFDEE3E5, 0xFF171D1E, 0xFF3F484A,
+    0xFF82D3E0, 0xFF00363D, 0xFF004F58, 0xFF9EEFFD, 0xFFB1CBD0, 0xFF1C3438, 0xFF334B4F, 0xFFCDE7EC, 0xFFBAC6EA, 0xFF3B4664, 0xFFDAE2FF,
+    0xFF0E1415, 0xFF171D1E, 0xFF1B2122, 0xFF252B2C, 0xFF303637, 0xFFDEE3E5, 0xFFBFC8CA
 )
 
 private val AsrTokens = PaletteTokens(
-    0xFF915416, 0xFFFFDCC2, 0xFF301600, 0xFFF7E2CE, 0xFF2C1907, 0xFF56632C, 0xFFDDEAB0, 0xFF172000,
-    0xFFFFF8F2, 0xFFFAF0E6, 0xFFF3E6DA, 0xFFECDDD0, 0xFFE4D3C4, 0xFF231A12, 0xFF584435,
-    0xFFFFB77C, 0xFF4C2700, 0xFF703D05, 0xFFFFDCC2, 0xFF4C3927, 0xFFF5DEC8, 0xFFC0CD91, 0xFF3E4A18, 0xFFDDEAB0,
-    0xFF18110C, 0xFF211812, 0xFF2A2018, 0xFF352920, 0xFF40342A, 0xFFF0DFD2, 0xFFD8C1AF
+    0xFF9B561B, 0xFFFFDCBF, 0xFF311300, 0xFF755844, 0xFFFFDCBF, 0xFF2B1607, 0xFF5F6135, 0xFFE5E7AE, 0xFF1B1D00,
+    0xFFFFF8F4, 0xFFF9F0E9, 0xFFF3EAE3, 0xFFEDE4DC, 0xFFE6DDD5, 0xFF211A14, 0xFF52443A,
+    0xFFFFB87C, 0xFF502500, 0xFF743D06, 0xFFFFDCBF, 0xFFE4BFA6, 0xFF422B1A, 0xFF5B412E, 0xFFFFDCBF, 0xFFC8CA94, 0xFF474920, 0xFFE5E7AE,
+    0xFF18120D, 0xFF201914, 0xFF251D17, 0xFF2F2721, 0xFF3B322B, 0xFFEDE0D5, 0xFFD6C3B5
 )
 
 private val MaghribTokens = PaletteTokens(
-    0xFFC2521E, 0xFFFFDBCB, 0xFF381100, 0xFFF9DDD1, 0xFF311408, 0xFF6B5E2E, 0xFFF5E3A8, 0xFF231B00,
-    0xFFFFF7F4, 0xFFFCEEE8, 0xFFF5E4DC, 0xFFEEDAD1, 0xFFE5CFC5, 0xFF261812, 0xFF5D4337,
-    0xFFFFB595, 0xFF5B1E00, 0xFF8C3409, 0xFFFFDBCB, 0xFF533326, 0xFFF9DDD1, 0xFFD7C68E, 0xFF514619, 0xFFF5E3A8,
-    0xFF1B110D, 0xFF241813, 0xFF2E2019, 0xFF392921, 0xFF45342B, 0xFFF5E0D7, 0xFFDFC1B4
+    0xFFC2521E, 0xFFFFDBCC, 0xFF390F00, 0xFF775749, 0xFFFFDBCC, 0xFF2C160B, 0xFF5F6233, 0xFFE5E7AE, 0xFF1C1D00,
+    0xFFFFF8F4, 0xFFFAF0EA, 0xFFF5EAE3, 0xFFEFE4DC, 0xFFE9DDD5, 0xFF231A15, 0xFF53433B,
+    0xFFFFB595, 0xFF5C1E00, 0xFF83320A, 0xFFFFDBCC, 0xFFE7BEB0, 0xFF442A1E, 0xFF5D4033, 0xFFFFDBCC, 0xFFC8CA93, 0xFF474A1E, 0xFFE5E7AE,
+    0xFF19110D, 0xFF221915, 0xFF271E19, 0xFF322823, 0xFF3D322C, 0xFFEFE0D8, 0xFFD8C2B7
 )
 
 private val IshaTokens = PaletteTokens(
-    0xFF524E93, 0xFFE1DEFF, 0xFF100A4B, 0xFFE5E1F6, 0xFF1E1B33, 0xFF7B4D76, 0xFFFFD8F7, 0xFF310F2F,
-    0xFFF8F7FD, 0xFFF1EFF9, 0xFFE9E6F4, 0xFFE1DDEF, 0xFFD8D3E8, 0xFF1C1A26, 0xFF4E4A62,
-    0xFFC4C0FF, 0xFF231D61, 0xFF3A357A, 0xFFE1DEFF, 0xFF3B3654, 0xFFE4E0F5, 0xFFECBCE4, 0xFF60355D, 0xFFFFD8F7,
-    0xFF12101B, 0xFF1A1825, 0xFF22202E, 0xFF2D2A3A, 0xFF383547, 0xFFE6E3F1, 0xFFC5C0D8
+    0xFF575592, 0xFFE1DFFF, 0xFF13104B, 0xFF5C5D72, 0xFFE1E0F9, 0xFF191A2C, 0xFF79536A, 0xFFFFD8EC, 0xFF2E1125,
+    0xFFFCF8FF, 0xFFF5F2FA, 0xFFF0ECF4, 0xFFEAE7EF, 0xFFE4E1E9, 0xFF1B1B21, 0xFF46464F,
+    0xFFC0BEFF, 0xFF282661, 0xFF3F3D78, 0xFFE1DFFF, 0xFFC5C4DD, 0xFF2E2F42, 0xFF444559, 0xFFE1E0F9, 0xFFE8B9D4, 0xFF5F3C51, 0xFFFFD8EC,
+    0xFF13131A, 0xFF1B1B23, 0xFF1F1F28, 0xFF2A2933, 0xFF35343E, 0xFFE4E1EA, 0xFFC7C5D0
+)
+
+private val NightTokens = PaletteTokens(
+    0xFF465D91, 0xFFD9E2FF, 0xFF001944, 0xFF575E71, 0xFFDCE2F9, 0xFF141B2C, 0xFF715573, 0xFFFCD7FB, 0xFF29132D,
+    0xFFFAF8FF, 0xFFF4F3FA, 0xFFEEEDF4, 0xFFE8E7EF, 0xFFE2E2E9, 0xFF1A1B20, 0xFF44464F,
+    0xFFB0C6FF, 0xFF142E60, 0xFF2D4578, 0xFFD9E2FF, 0xFFC0C6DC, 0xFF293042, 0xFF404659, 0xFFDCE2F9, 0xFFDFBCDF, 0xFF583E5A, 0xFFFCD7FB,
+    0xFF101319, 0xFF191C23, 0xFF1D2028, 0xFF272A32, 0xFF32353D, 0xFFE2E2EA, 0xFFC5C6D0
+)
+
+private val BronzeTokens = PaletteTokens(
+    0xFFA66D2E, 0xFFFFDDB8, 0xFF2B1700, 0xFF755941, 0xFFFFDDB8, 0xFF2A1707, 0xFF5D6237, 0xFFE2E7B1, 0xFF1A1E00,
+    0xFFFDF8F4, 0xFFF7F0EA, 0xFFF1E8DF, 0xFFEBE1D7, 0xFFE4D9CE, 0xFF201A15, 0xFF52453A,
+    0xFFF6BD7A, 0xFF472A00, 0xFF66400C, 0xFFFFDDB8, 0xFFE3C0A2, 0xFF422C17, 0xFF5B422C, 0xFFFFDDB8, 0xFFC6CB97, 0xFF454A21, 0xFFE2E7B1,
+    0xFF16120F, 0xFF1E1915, 0xFF231E19, 0xFF2D2721, 0xFF38312A, 0xFFEEE0D5, 0xFFD6C4B5
 )
 
 private val EmeraldTokens = PaletteTokens(
-    0xFF0E6B4F, 0xFFB0F2D5, 0xFF002116, 0xFFD1EAE0, 0xFF0A241C, 0xFF3E6378, 0xFFC9E8FB, 0xFF001F2E,
-    0xFFF2FBF7, 0xFFEAF5F0, 0xFFE0EEE8, 0xFFD6E6E0, 0xFFCBDDD6, 0xFF131E19, 0xFF41544C,
-    0xFF7AD9B3, 0xFF003828, 0xFF00513B, 0xFFB0F2D5, 0xFF244036, 0xFFCDE9DD, 0xFFA4CBE2, 0xFF254B5F, 0xFFC9E8FB,
-    0xFF0C1411, 0xFF141E1A, 0xFF1B2722, 0xFF25322C, 0xFF303E38, 0xFFDAE8E2, 0xFFB5C9C0
+    0xFF146B52, 0xFFA4F3D3, 0xFF002116, 0xFF4B6359, 0xFFCEE9DB, 0xFF072018, 0xFF406276, 0xFFC4E7FF, 0xFF001E2C,
+    0xFFF5FBF6, 0xFFEFF5F0, 0xFFE9EFEA, 0xFFE4EAE5, 0xFFDEE4DF, 0xFF171D1A, 0xFF3F4944,
+    0xFF88D6B8, 0xFF003828, 0xFF00513C, 0xFFA4F3D3, 0xFFB2CCC0, 0xFF1E352C, 0xFF344C42, 0xFFCEE9DB, 0xFFA8CBE2, 0xFF284A5D, 0xFFC4E7FF,
+    0xFF0F1512, 0xFF171D1A, 0xFF1B211E, 0xFF252B28, 0xFF303633, 0xFFDEE4DF, 0xFFBFC9C3
+)
+
+private val IndigoTokens = PaletteTokens(
+    0xFF3C4B9A, 0xFFDDE1FF, 0xFF001258, 0xFF595D72, 0xFFDFE1F9, 0xFF171B2C, 0xFF76546D, 0xFFFFD7F2, 0xFF2C1227,
+    0xFFFBF8FF, 0xFFF5F2FB, 0xFFEFECF5, 0xFFE9E7F0, 0xFFE3E1EA, 0xFF1B1B21, 0xFF45464F,
+    0xFFB9C3FF, 0xFF0E1F6A, 0xFF243480, 0xFFDDE1FF, 0xFFC3C5DD, 0xFF2B3042, 0xFF414659, 0xFFDFE1F9, 0xFFE4BAD8, 0xFF5C3D54, 0xFFFFD7F2,
+    0xFF12131B, 0xFF1B1B23, 0xFF1F1F28, 0xFF292A33, 0xFF34343E, 0xFFE3E1EA, 0xFFC6C5D0
 )
 
 private val OliveTokens = PaletteTokens(
-    0xFF4D6A35, 0xFFD2ECC0, 0xFF102203, 0xFFDFE8D6, 0xFF192112, 0xFF2E6868, 0xFFC4ECEB, 0xFF002020,
-    0xFFF7FAF2, 0xFFF0F4E9, 0xFFE7EDE0, 0xFFDEE6D6, 0xFFD5DECC, 0xFF191E15, 0xFF495240,
-    0xFFB3D19B, 0xFF223710, 0xFF375021, 0xFFD2ECC0, 0xFF333E2B, 0xFFDCE6D2, 0xFF9ACFD0, 0xFF134F50, 0xFFC4ECEB,
-    0xFF11150E, 0xFF191E15, 0xFF21271C, 0xFF2C3326, 0xFF373F31, 0xFFE1E6DA, 0xFFC0C9B6
+    0xFF4E6B38, 0xFFCFF2B3, 0xFF0D2000, 0xFF57624A, 0xFFDBE7C9, 0xFF151E0B, 0xFF386663, 0xFFBCECE7, 0xFF00201E,
+    0xFFF9FAF1, 0xFFF3F4EB, 0xFFEDEFE5, 0xFFE7E9DF, 0xFFE2E3DA, 0xFF1A1C16, 0xFF44483E,
+    0xFFB3D599, 0xFF21370E, 0xFF365222, 0xFFCFF2B3, 0xFFBFCBAD, 0xFF29341F, 0xFF3F4B34, 0xFFDBE7C9, 0xFFA0D0CB, 0xFF1F4E4B, 0xFFBCECE7,
+    0xFF12140E, 0xFF1A1C16, 0xFF1E201A, 0xFF282B24, 0xFF33362F, 0xFFE2E3DA, 0xFFC4C8BB
 )
 
 private val RoseTokens = PaletteTokens(
-    0xFF963858, 0xFFFFD8E4, 0xFF3B031B, 0xFFF5DDE5, 0xFF311520, 0xFF7B5630, 0xFFFFDCBE, 0xFF2D1500,
-    0xFFFDF6F8, 0xFFF7ECF0, 0xFFF1E2E7, 0xFFE9D8DE, 0xFFE0CDD4, 0xFF24171C, 0xFF5A414A,
-    0xFFFFB0C9, 0xFF5D0F2F, 0xFF7A2241, 0xFFFFD8E4, 0xFF4B303A, 0xFFF3DBE3, 0xFFEFC095, 0xFF5F3F1B, 0xFFFFDCBE,
-    0xFF1A1014, 0xFF23171C, 0xFF2C1F24, 0xFF37282E, 0xFF433339, 0xFFF2E0E6, 0xFFD6BAC4
+    0xFF923B58, 0xFFFFD9E2, 0xFF3B0018, 0xFF75565E, 0xFFFFD9E2, 0xFF2B151B, 0xFF7B5634, 0xFFFFDCBF, 0xFF2D1600,
+    0xFFFFF8F8, 0xFFFBF0F2, 0xFFF5EAEC, 0xFFEFE4E6, 0xFFE9DEE0, 0xFF22191B, 0xFF524347,
+    0xFFFFB1C7, 0xFF59112C, 0xFF752341, 0xFFFFD9E2, 0xFFE4BDC6, 0xFF422930, 0xFF5B3F46, 0xFFFFD9E2, 0xFFEDBC92, 0xFF603F20, 0xFFFFDCBF,
+    0xFF191113, 0xFF22191B, 0xFF261D1F, 0xFF312729, 0xFF3C3234, 0xFFEFE0E2, 0xFFD6C2C6
+)
+
+private val ClayTokens = PaletteTokens(
+    0xFF9C4E2C, 0xFFFFDBCD, 0xFF360F00, 0xFF775749, 0xFFFFDBCD, 0xFF2C160C, 0xFF655F31, 0xFFEDE4AA, 0xFF1F1C00,
+    0xFFFFF8F6, 0xFFFAF0EC, 0xFFF4EAE5, 0xFFEEE4DF, 0xFFE8DED9, 0xFF221A16, 0xFF53433D,
+    0xFFFFB596, 0xFF581F05, 0xFF7B3617, 0xFFFFDBCD, 0xFFE7BDB0, 0xFF442A1E, 0xFF5D4033, 0xFFFFDBCD, 0xFFD1C890, 0xFF4D471C, 0xFFEDE4AA,
+    0xFF19120F, 0xFF221A16, 0xFF261E1A, 0xFF312824, 0xFF3C332F, 0xFFEFE0D9, 0xFFD8C2B9
 )
 
 fun resolveWidgetColors(
@@ -283,24 +342,26 @@ fun resolveWidgetColors(
     isProhibited: Boolean,
     isDark: Boolean
 ): ColorScheme = when {
-    isProhibited -> if (isDark) ProhibitedDark else ProhibitedLight
+    isProhibited -> ProhibitedTokens
+    colorSource == ColorSource.SYSTEM -> SystemTokens
     colorSource == ColorSource.PRAYER_TIME -> when (prayerPhase) {
         "fajr" -> FajrTokens
-        "sunrise" -> AsrTokens
+        "sunrise" -> SunriseTokens
         "dhuhr" -> DhuhrTokens
         "asr" -> AsrTokens
         "maghrib" -> MaghribTokens
-        else -> IshaTokens
-    }.toColorScheme(isDark)
+        "isha" -> IshaTokens
+        else -> NightTokens
+    }
     else -> when (customPalette) {
-        CustomPalette.BRONZE_MOSQUE -> AsrTokens
+        CustomPalette.BRONZE_MOSQUE -> BronzeTokens
         CustomPalette.EMERALD_SANCTUARY -> EmeraldTokens
-        CustomPalette.TWILIGHT_INDIGO -> FajrTokens
-        CustomPalette.OLIVE_SAGE -> OliveTokens
+        CustomPalette.TWILIGHT_INDIGO -> IndigoTokens
+        CustomPalette.DESERT_SAGE -> OliveTokens
         CustomPalette.DAMASK_ROSE -> RoseTokens
-        CustomPalette.SANDSTONE_CLAY -> MaghribTokens
-    }.toColorScheme(isDark)
-}
+        CustomPalette.SANDSTONE_CLAY -> ClayTokens
+    }
+}.toColorScheme(isDark)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -310,12 +371,13 @@ fun TawakkulTheme(
     customPalette: CustomPalette,
     prayerPhase: String,
     isProhibited: Boolean,
+    langBn: Boolean,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
 
     val colorScheme = when {
-        isProhibited -> if (darkTheme) ProhibitedDark else ProhibitedLight
+        isProhibited -> ProhibitedTokens.toColorScheme(darkTheme)
         colorSource == ColorSource.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         else -> resolveWidgetColors(colorSource, customPalette, prayerPhase, isProhibited = false, isDark = darkTheme)
@@ -323,6 +385,7 @@ fun TawakkulTheme(
 
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
+        typography = tawakkulTypography(langBn),
         motionScheme = MotionScheme.expressive(),
         content = content
     )

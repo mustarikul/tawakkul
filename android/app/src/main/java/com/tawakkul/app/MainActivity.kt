@@ -7,13 +7,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,11 +28,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,23 +42,23 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -97,16 +89,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -167,42 +160,11 @@ private fun fetchGps(context: Context, onResult: (Double, Double, String) -> Uni
     }
 }
 
-private fun playPreviewAlert(context: Context, alertMode: String, respectRinger: Boolean) {
-    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    val effective = if (respectRinger) {
-        when (am.ringerMode) {
-            AudioManager.RINGER_MODE_SILENT -> "silent"
-            AudioManager.RINGER_MODE_VIBRATE -> if (alertMode == "silent") "silent" else "vibrate"
-            else -> alertMode
-        }
-    } else alertMode
-
-    if (effective == "sound") {
-        try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            RingtoneManager.getRingtone(context, uri)?.play()
-        } catch (_: Exception) {
-        }
-    } else if (effective == "vibrate") {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-                vm.defaultVibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 90, 60, 140), -1))
-            } else {
-                @Suppress("DEPRECATION")
-                val v = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-                v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 90, 60, 140), -1))
-            }
-        } catch (_: Exception) {
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TawakkulExpressiveApp() {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("tawakkul_prefs", Context.MODE_PRIVATE) }
+    val prefs = remember { context.getSharedPreferences(QuickTrackerWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE) }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
@@ -210,7 +172,7 @@ private fun TawakkulExpressiveApp() {
     var tab by remember { mutableIntStateOf(0) }
     var themeMode by remember {
         mutableStateOf(
-            runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM)
+            runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", "DARK") ?: "DARK") }.getOrDefault(ThemeMode.DARK)
         )
     }
     var colorSource by remember {
@@ -223,7 +185,7 @@ private fun TawakkulExpressiveApp() {
             runCatching { CustomPalette.valueOf(prefs.getString("custom_palette", "BRONZE_MOSQUE") ?: "BRONZE_MOSQUE") }.getOrDefault(CustomPalette.BRONZE_MOSQUE)
         )
     }
-    var simulateProhibited by remember { mutableStateOf(false) }
+    var previewPhase by remember { mutableStateOf<String?>(null) }
     var langBn by remember { mutableStateOf(prefs.getBoolean("lang_bn", false)) }
     var fontScale by remember { mutableFloatStateOf(prefs.getFloat("font_scale", 1.0f)) }
     var calcMethod by remember {
@@ -242,11 +204,11 @@ private fun TawakkulExpressiveApp() {
     var reminderMinutes by remember { mutableIntStateOf(prefs.getInt("rem_min", 15)) }
     var alertMode by remember { mutableStateOf(prefs.getString("alert_mode", "sound") ?: "sound") }
     var notificationTone by remember { mutableStateOf(prefs.getString("notif_tone", "chime") ?: "chime") }
-    var respectRinger by remember { mutableStateOf(prefs.getBoolean("respect_ringer", true)) }
+    val respectRinger = prefs.getBoolean("respect_ringer", true)
     var githubRepo by remember { mutableStateOf(prefs.getString("github_repo", BuildConfig.GITHUB_REPO) ?: BuildConfig.GITHUB_REPO) }
     var checkingUpdates by remember { mutableStateOf(false) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
-    var bannerText by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingPreviewNotification by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val prayerLog = remember {
         mutableStateMapOf<String, PrayerStatus>().apply {
@@ -287,6 +249,15 @@ private fun TawakkulExpressiveApp() {
         }
     }
 
+    val notifPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingPreviewNotification
+        pendingPreviewNotification = null
+        if (granted && pending != null) {
+            NotificationTonePlayer.playTone(context, notificationTone, alertMode, respectRinger)
+            NotificationTonePlayer.postSystemNotification(context, pending.first, pending.second, 4042)
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             nowMs = System.currentTimeMillis()
@@ -298,8 +269,8 @@ private fun TawakkulExpressiveApp() {
     val schedule = remember(nowMs / 60_000L, lat, lng, calcMethod, madhab) {
         PrayerEngine.calculate(nowMs, lat, lng, tzHours, calcMethod, madhab)
     }
-    val activeRaw = PrayerEngine.activeState(nowMs, schedule)
-    val active = if (simulateProhibited) activeRaw.copy(prohibited = ProhibitedReason.ZAWAL) else activeRaw
+    val active = PrayerEngine.activeState(nowMs, schedule)
+    val effectivePhase = previewPhase ?: active.phase
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -307,13 +278,14 @@ private fun TawakkulExpressiveApp() {
         ThemeMode.DARK -> true
     }
 
-    LaunchedEffect(themeMode, colorSource, customPalette, active.phase, active.prohibited != null) {
+    LaunchedEffect(themeMode, colorSource, customPalette, effectivePhase, active.prohibited != null, langBn) {
         prefs.edit()
             .putString("theme_mode", themeMode.name)
             .putString("color_source", colorSource.name)
             .putString("custom_palette", customPalette.name)
-            .putString("active_phase", active.phase)
-            .putBoolean("is_prohibited", active.prohibited != null)
+            .putString("active_phase", effectivePhase)
+            .putBoolean("is_prohibited", previewPhase == null && active.prohibited != null)
+            .putBoolean("lang_bn", langBn)
             .apply()
         syncWidgets(context)
     }
@@ -322,10 +294,7 @@ private fun TawakkulExpressiveApp() {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         val key = "${dateKey}_${waqt.name}"
         prayerLog[key] = status
-        prefs.edit()
-            .putString("log_$key", status.displayEn)
-            .putString("status_${waqt.name}", status.displayEn)
-            .apply()
+        prefs.edit().putString("log_$key", status.displayEn).apply()
         syncWidgets(context)
     }
 
@@ -337,274 +306,229 @@ private fun TawakkulExpressiveApp() {
             darkTheme = darkTheme,
             colorSource = colorSource,
             customPalette = customPalette,
-            prayerPhase = active.phase,
-            isProhibited = active.prohibited != null
+            prayerPhase = effectivePhase,
+            isProhibited = previewPhase == null && active.prohibited != null,
+            langBn = langBn
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Scaffold(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        // Compact icons-only floating pill navigation matching preview
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(bottom = 14.dp),
-                            contentAlignment = Alignment.Center
+            Scaffold(
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    // Solid clean background container around the floating nav pill so zero content bleeds/hides underneath
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .navigationBarsPadding()
+                            .padding(top = 8.dp, bottom = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = CircleShape,
+                            shadowElevation = 6.dp
                         ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                shape = CircleShape,
-                                shadowElevation = 10.dp
+                            Row(
+                                modifier = Modifier
+                                    .width(248.dp)
+                                    .height(50.dp)
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .width(248.dp)
-                                        .height(54.dp)
-                                        .padding(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    listOf(
-                                        Triple(0, "Today", Icons.Rounded.Schedule),
-                                        Triple(1, "Tracker", Icons.Rounded.BarChart),
-                                        Triple(2, "Qibla", Icons.Rounded.Explore),
-                                        Triple(3, "Settings", Icons.Rounded.Settings)
-                                    ).forEach { (idx, label, icon) ->
-                                        val selected = tab == idx
-                                        val bg by animateColorAsState(
-                                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                            label = "nav_bg"
-                                        )
-                                        val fg by animateColorAsState(
-                                            if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            label = "nav_fg"
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(46.dp)
-                                                .clip(CircleShape)
-                                                .background(bg)
-                                                .clickable {
-                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    tab = idx
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(22.dp))
-                                        }
+                                listOf(
+                                    Triple(0, "Today", Icons.Outlined.Schedule),
+                                    Triple(1, "Tracker", Icons.Outlined.BarChart),
+                                    Triple(2, "Qibla", Icons.Outlined.Explore),
+                                    Triple(3, "Settings", Icons.Outlined.Settings)
+                                ).forEach { (idx, label, icon) ->
+                                    val selected = tab == idx
+                                    val bg by animateColorAsState(
+                                        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                        label = "nav_bg"
+                                    )
+                                    val fg by animateColorAsState(
+                                        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        label = "nav_fg"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .clip(CircleShape)
+                                            .background(bg)
+                                            .noRippleClickable {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                tab = idx
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(21.dp))
                                     }
                                 }
-                            }
-                        }
-                    }
-                ) { innerPadding ->
-                    AnimatedContent(
-                        targetState = tab,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                            .padding(horizontal = 16.dp),
-                        label = "expressive_tabs"
-                    ) { currentTab ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(top = 12.dp, bottom = 92.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            when (currentTab) {
-                                0 -> ExpressiveTodayScreen(
-                                    nowMs = nowMs,
-                                    schedule = schedule,
-                                    active = active,
-                                    cityName = cityName,
-                                    langBn = langBn,
-                                    darkTheme = darkTheme,
-                                    prayerLog = prayerLog,
-                                    onSetStatus = { w, s -> setPrayerStatus(schedule.dateKey, w, s) },
-                                    onOpenSettings = { tab = 3 }
-                                )
-
-                                1 -> ExpressiveTrackerScreen(
-                                    nowMs = nowMs,
-                                    schedule = schedule,
-                                    langBn = langBn,
-                                    darkTheme = darkTheme,
-                                    prayerLog = prayerLog,
-                                    onSetStatus = setPrayerStatus
-                                )
-
-                                2 -> ExpressiveQiblaScreen(
-                                    cityName = cityName,
-                                    lat = lat,
-                                    lng = lng,
-                                    langBn = langBn,
-                                    darkTheme = darkTheme
-                                )
-
-                                3 -> ExpressiveSettingsScreen(
-                                    themeMode = themeMode,
-                                    onThemeMode = { themeMode = it },
-                                    colorSource = colorSource,
-                                    onColorSource = { colorSource = it },
-                                    customPalette = customPalette,
-                                    onCustomPalette = { customPalette = it },
-                                    simulateProhibited = simulateProhibited,
-                                    onSimulateProhibited = { simulateProhibited = it },
-                                    langBn = langBn,
-                                    onLangBn = {
-                                        langBn = it
-                                        prefs.edit().putBoolean("lang_bn", it).apply()
-                                    },
-                                    fontScale = fontScale,
-                                    onFontScale = {
-                                        fontScale = it
-                                        prefs.edit().putFloat("font_scale", it).apply()
-                                    },
-                                    selectedCityName = cityName,
-                                    onSelectCity = { city ->
-                                        cityName = city.name
-                                        lat = city.lat
-                                        lng = city.lng
-                                        prefs.edit().putString("city_name", city.name).putFloat("lat", city.lat.toFloat()).putFloat("lng", city.lng.toFloat()).apply()
-                                        syncWidgets(context)
-                                    },
-                                    onRequestGps = {
-                                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                                        if (fine == PackageManager.PERMISSION_GRANTED) {
-                                            fetchGps(context) { newLat, newLng, name ->
-                                                lat = newLat; lng = newLng; cityName = name
-                                                prefs.edit().putFloat("lat", newLat.toFloat()).putFloat("lng", newLng.toFloat()).putString("city_name", name).apply()
-                                                syncWidgets(context)
-                                            }
-                                        } else {
-                                            gpsLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                                        }
-                                    },
-                                    calcMethod = calcMethod,
-                                    onCalcMethod = {
-                                        calcMethod = it
-                                        prefs.edit().putString("calc_method", it.name).apply()
-                                        syncWidgets(context)
-                                    },
-                                    madhab = madhab,
-                                    onMadhab = {
-                                        madhab = it
-                                        prefs.edit().putString("madhab", it.name).apply()
-                                        syncWidgets(context)
-                                    },
-                                    reminderMinutes = reminderMinutes,
-                                    onReminderMinutes = {
-                                        reminderMinutes = it
-                                        prefs.edit().putInt("rem_min", it).apply()
-                                    },
-                                    alertMode = alertMode,
-                                    onAlertMode = {
-                                        alertMode = it
-                                        prefs.edit().putString("alert_mode", it).apply()
-                                    },
-                                    notificationTone = notificationTone,
-                                    onNotificationTone = {
-                                        notificationTone = it
-                                        prefs.edit().putString("notif_tone", it).apply()
-                                        playPreviewAlert(context, "sound", respectRinger)
-                                    },
-                                    respectRinger = respectRinger,
-                                    onRespectRinger = {
-                                        respectRinger = it
-                                        prefs.edit().putBoolean("respect_ringer", it).apply()
-                                    },
-                                    onPreviewNotification = {
-                                        playPreviewAlert(context, alertMode, respectRinger)
-                                        val title = if (langBn) {
-                                            "${active.waqt.displayBn} শেষ হতে ${PrayerEngine.bnDigits(reminderMinutes.toString())} মিনিট বাকি"
-                                        } else {
-                                            "${active.waqt.displayEn} ending in $reminderMinutes min"
-                                        }
-                                        val body = if (langBn) "সময় শেষ হওয়ার আগে নামাজ আদায় করুন।" else "Take a quiet moment to complete your prayer."
-                                        bannerText = title to body
-                                        scope.launch {
-                                            delay(3600L)
-                                            bannerText = null
-                                        }
-                                    },
-                                    githubRepo = githubRepo,
-                                    onGithubRepo = {
-                                        githubRepo = it
-                                        prefs.edit().putString("github_repo", it).apply()
-                                    },
-                                    checkingUpdates = checkingUpdates,
-                                    updateMessage = updateMessage,
-                                    onCheckUpdate = {
-                                        scope.launch {
-                                            checkingUpdates = true
-                                            updateMessage = "Checking GitHub Releases..."
-                                            val result = GitHubUpdater.checkLatestRelease(githubRepo, BuildConfig.VERSION_NAME)
-                                            checkingUpdates = false
-                                            result.onSuccess { info ->
-                                                if (info.isNewer && info.apkDownloadUrl != null) {
-                                                    updateMessage = "Downloading ${info.tagName}..."
-                                                    GitHubUpdater.downloadAndInstallApk(context, info.apkDownloadUrl)
-                                                        .onFailure { updateMessage = "Install failed: ${it.message}" }
-                                                } else {
-                                                    updateMessage = "Up to date (${info.tagName})"
-                                                }
-                                            }.onFailure {
-                                                updateMessage = "Update check: ${it.message}"
-                                            }
-                                        }
-                                    }
-                                )
                             }
                         }
                     }
                 }
-
-                // Sliding Android Heads-Up Notification Preview Banner
-                AnimatedVisibility(
-                    visible = bannerText != null,
-                    enter = slideInVertically { -it } + fadeIn(),
-                    exit = slideOutVertically { -it } + fadeOut(),
+            ) { innerPadding ->
+                // Content strictly respects innerPadding so NOTHING is hidden behind the status bar or nav pill!
+                AnimatedContent(
+                    targetState = tab,
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    bannerText?.let { (title, body) ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            shape = RoundedCornerShape(24.dp),
-                            shadowElevation = 12.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.NotificationsActive, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(horizontal = 16.dp),
+                    label = "expressive_tabs"
+                ) { currentTab ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 8.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        when (currentTab) {
+                            0 -> ExpressiveTodayScreen(
+                                nowMs = nowMs,
+                                schedule = schedule,
+                                active = active,
+                                cityName = cityName,
+                                langBn = langBn,
+                                darkTheme = darkTheme,
+                                prayerLog = prayerLog,
+                                onSetStatus = { w, s -> setPrayerStatus(schedule.dateKey, w, s) },
+                                onOpenSettings = { tab = 3 }
+                            )
+
+                            1 -> ExpressiveTrackerScreen(
+                                nowMs = nowMs,
+                                schedule = schedule,
+                                langBn = langBn,
+                                darkTheme = darkTheme,
+                                prayerLog = prayerLog,
+                                onSetStatus = setPrayerStatus
+                            )
+
+                            2 -> ExpressiveQiblaScreen(
+                                cityName = cityName,
+                                lat = lat,
+                                lng = lng,
+                                langBn = langBn,
+                                darkTheme = darkTheme
+                            )
+
+                            3 -> ExpressiveSettingsScreen(
+                                themeMode = themeMode,
+                                onThemeMode = { themeMode = it },
+                                colorSource = colorSource,
+                                onColorSource = { colorSource = it },
+                                customPalette = customPalette,
+                                onCustomPalette = { customPalette = it },
+                                previewPhase = previewPhase,
+                                onPreviewPhase = { previewPhase = it },
+                                langBn = langBn,
+                                onLangBn = { langBn = it },
+                                fontScale = fontScale,
+                                onFontScale = {
+                                    fontScale = it
+                                    prefs.edit().putFloat("font_scale", it).apply()
+                                },
+                                selectedCityName = cityName,
+                                onSelectCity = { city ->
+                                    cityName = city.name
+                                    lat = city.lat
+                                    lng = city.lng
+                                    prefs.edit().putString("city_name", city.name).putFloat("lat", city.lat.toFloat()).putFloat("lng", city.lng.toFloat()).apply()
+                                    syncWidgets(context)
+                                },
+                                onRequestGps = {
+                                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+                                    if (fine == PackageManager.PERMISSION_GRANTED) {
+                                        fetchGps(context) { newLat, newLng, name ->
+                                            lat = newLat; lng = newLng; cityName = name
+                                            prefs.edit().putFloat("lat", newLat.toFloat()).putFloat("lng", newLng.toFloat()).putString("city_name", name).apply()
+                                            syncWidgets(context)
+                                        }
+                                    } else {
+                                        gpsLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                    }
+                                },
+                                calcMethod = calcMethod,
+                                onCalcMethod = {
+                                    calcMethod = it
+                                    prefs.edit().putString("calc_method", it.name).apply()
+                                    syncWidgets(context)
+                                },
+                                madhab = madhab,
+                                onMadhab = {
+                                    madhab = it
+                                    prefs.edit().putString("madhab", it.name).apply()
+                                    syncWidgets(context)
+                                },
+                                reminderMinutes = reminderMinutes,
+                                onReminderMinutes = {
+                                    reminderMinutes = it
+                                    prefs.edit().putInt("rem_min", it).apply()
+                                },
+                                alertMode = alertMode,
+                                onAlertMode = {
+                                    alertMode = it
+                                    prefs.edit().putString("alert_mode", it).apply()
+                                },
+                                notificationTone = notificationTone,
+                                onNotificationTone = { tone ->
+                                    notificationTone = tone
+                                    prefs.edit().putString("notif_tone", tone).apply()
+                                    NotificationTonePlayer.playTone(context, tone, "sound", false)
+                                },
+                                onPreviewNotification = {
+                                    val title = if (langBn) {
+                                        "${active.waqt.displayBn} শেষ হতে ${PrayerEngine.bnDigits(reminderMinutes.toString())} মিনিট বাকি"
+                                    } else {
+                                        "${active.waqt.displayEn} ending in $reminderMinutes min"
+                                    }
+                                    val body = if (langBn) {
+                                        "সময় শেষ হওয়ার আগে নামাজ আদায় করুন।"
+                                    } else {
+                                        "Take a quiet moment to complete your prayer."
+                                    }
+
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        pendingPreviewNotification = title to body
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        NotificationTonePlayer.playTone(context, notificationTone, alertMode, respectRinger)
+                                        NotificationTonePlayer.postSystemNotification(context, title, body, 4042)
+                                    }
+                                },
+                                githubRepo = githubRepo,
+                                onGithubRepo = {
+                                    githubRepo = it
+                                    prefs.edit().putString("github_repo", it).apply()
+                                },
+                                checkingUpdates = checkingUpdates,
+                                updateMessage = updateMessage,
+                                onCheckUpdate = {
+                                    scope.launch {
+                                        checkingUpdates = true
+                                        updateMessage = "Checking GitHub Releases..."
+                                        val result = GitHubUpdater.checkLatestRelease(githubRepo, BuildConfig.VERSION_NAME)
+                                        checkingUpdates = false
+                                        result.onSuccess { info ->
+                                            if (info.isNewer && info.apkDownloadUrl != null) {
+                                                updateMessage = "Downloading ${info.tagName}..."
+                                                GitHubUpdater.downloadAndInstallApk(context, info.apkDownloadUrl)
+                                                    .onFailure { updateMessage = "Install failed: ${it.message}" }
+                                            } else {
+                                                updateMessage = "Up to date (${info.tagName})"
+                                            }
+                                        }.onFailure {
+                                            updateMessage = "Update check: ${it.message}"
+                                        }
+                                    }
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (langBn) "তাওয়াক্কুল · এখন" else "Tawakkul · now",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
-                                    )
-                                    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
-                                    Text(body, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
+                            )
                         }
                     }
                 }
@@ -629,7 +553,7 @@ private fun ExpressiveTodayScreen(
     val greg = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(nowMs))
     val hijri = "${schedule.hijriDay} ${PrayerEngine.hijriMonthsEn[schedule.hijriMonth]} ${schedule.hijriYear}"
     val (solarRatio, isDay) = remember(nowMs / 60_000L, schedule) { PrayerEngine.solarArcRatio(nowMs, schedule) }
-    var expandedWaqt by remember { mutableStateOf<WaqtId?>(active.waqt) }
+    var expandedWaqt by remember { mutableStateOf<WaqtId?>(null) }
 
     val animatedProgress by animateFloatAsState(
         targetValue = active.progress.coerceIn(0.03f, 0.98f),
@@ -645,7 +569,7 @@ private fun ExpressiveTodayScreen(
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Header Row with Date + Location Pill
+        // Header Row matching Screenshot 1
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -663,23 +587,22 @@ private fun ExpressiveTodayScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = CircleShape,
-                modifier = Modifier.clickable(onClick = onOpenSettings)
+            Row(
+                modifier = Modifier
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .noRippleClickable(onClick = onOpenSettings)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(Icons.Rounded.LocationOn, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                    Text(cityName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
+                Icon(Icons.Rounded.LocationOn, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                Text(cityName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
 
-        // SIGNATURE HERO CARD: Sun-Arc Dome + CircularWavyProgressIndicator + Scalloped Core
+        // SIGNATURE HERO CARD: Exact proportions & colors of Screenshot 1
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -687,9 +610,9 @@ private fun ExpressiveTodayScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -708,85 +631,92 @@ private fun ExpressiveTodayScreen(
                                 imageVector = if (isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                         Column {
                             Text(
                                 text = if (langBn) active.waqt.displayBn else active.waqt.displayEn,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 text = (if (langBn) "শেষ " else "Ends ") + PrayerEngine.formatTimeLocalized(active.windowEnd, langBn),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                             )
                         }
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        shape = CircleShape
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = if (langBn) "${PrayerEngine.bnDigits((active.progress * 100).toInt().toString())}%" else "${(active.progress * 100).toInt()}%",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.ExtraBold
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                // Celestial Solar Sky Dome Canvas with dashed horizon + prohibited markers
+                // Celestial Solar Sky Dome Canvas with glowing sun/moon orb
                 val primaryColor = MaterialTheme.colorScheme.primary
+                val onPrimary = MaterialTheme.colorScheme.onPrimary
                 val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(62.dp)
+                        .height(58.dp)
                 ) {
                     val w = size.width
                     val h = size.height
-                    val baseLineY = h - 8.dp.toPx()
+                    val baseLineY = h - 7.dp.toPx()
                     drawLine(
-                        color = onContainer.copy(alpha = 0.22f),
-                        start = Offset(8.dp.toPx(), baseLineY),
-                        end = Offset(w - 8.dp.toPx(), baseLineY),
+                        color = onContainer.copy(alpha = 0.18f),
+                        start = Offset(10.dp.toPx(), baseLineY),
+                        end = Offset(w - 10.dp.toPx(), baseLineY),
                         strokeWidth = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 8f), 0f)
                     )
                     val arcPath = Path().apply {
-                        moveTo(18.dp.toPx(), baseLineY)
-                        quadraticTo(w / 2f, -h * 0.48f, w - 18.dp.toPx(), baseLineY)
+                        moveTo(20.dp.toPx(), baseLineY)
+                        quadraticTo(w / 2f, -h * 0.56f, w - 20.dp.toPx(), baseLineY)
                     }
                     drawPath(
                         arcPath,
-                        color = onContainer.copy(alpha = 0.28f),
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        color = onContainer.copy(alpha = 0.24f),
+                        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    // Prohibited window markers (sunrise, sunset, zawal)
                     val burgundy = Color(0xFF7B112B)
-                    drawCircle(burgundy, radius = 3.5.dp.toPx(), center = Offset(22.dp.toPx(), baseLineY - 3.dp.toPx()))
-                    drawCircle(burgundy, radius = 3.5.dp.toPx(), center = Offset(w - 22.dp.toPx(), baseLineY - 3.dp.toPx()))
+                    drawCircle(burgundy, radius = 3.2.dp.toPx(), center = Offset(25.dp.toPx(), baseLineY - 3.dp.toPx()))
+                    drawCircle(burgundy, radius = 3.2.dp.toPx(), center = Offset(w - 25.dp.toPx(), baseLineY - 3.dp.toPx()))
                     drawArc(
                         color = burgundy,
-                        startAngle = 260f,
-                        sweepAngle = 20f,
+                        startAngle = 258f,
+                        sweepAngle = 24f,
                         useCenter = false,
-                        topLeft = Offset(w / 2f - 48.dp.toPx(), 4.dp.toPx()),
-                        size = androidx.compose.ui.geometry.Size(96.dp.toPx(), 42.dp.toPx()),
-                        style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                        topLeft = Offset(w / 2f - 44.dp.toPx(), 4.dp.toPx()),
+                        size = Size(88.dp.toPx(), 40.dp.toPx()),
+                        style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    val orbX = 18.dp.toPx() + solarRatio * (w - 36.dp.toPx())
-                    val orbY = baseLineY - sin(solarRatio * PI).toFloat() * (h - 18.dp.toPx())
+                    val orbX = 20.dp.toPx() + solarRatio * (w - 40.dp.toPx())
+                    val orbY = baseLineY - sin(solarRatio * PI).toFloat() * (h - 16.dp.toPx())
                     drawCircle(primaryColor.copy(alpha = 0.22f), radius = 13.dp.toPx(), center = Offset(orbX, orbY))
                     drawCircle(primaryColor, radius = 8.dp.toPx(), center = Offset(orbX, orbY))
+                    if (isDay) {
+                        drawCircle(onPrimary, radius = 3.4.dp.toPx(), center = Offset(orbX, orbY))
+                    } else {
+                        drawCircle(onPrimary, radius = 3.6.dp.toPx(), center = Offset(orbX, orbY))
+                        drawCircle(primaryColor, radius = 3.1.dp.toPx(), center = Offset(orbX + 1.8.dp.toPx(), orbY - 1.2.dp.toPx()))
+                    }
                 }
 
-                // Smooth CircularWavyProgressIndicator + Spinning Scalloped Cookie Core
+                // Chunky CircularWavyProgressIndicator + Spinning Scalloped Core (NO tap glow!)
                 val density = LocalDensity.current
                 val heroRingStroke = remember(density) {
-                    with(density) { Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round) }
+                    with(density) { Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round) }
                 }
                 val heroTrackStroke = remember(density) {
                     with(density) { Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round) }
@@ -806,8 +736,8 @@ private fun ExpressiveTodayScreen(
                     )
                     Box(
                         modifier = Modifier
-                            .size(152.dp)
-                            .clickable {
+                            .size(154.dp)
+                            .noRippleClickable {
                                 val key = "${schedule.dateKey}_${active.waqt.name}"
                                 val cur = prayerLog[key]
                                 val next = when (cur) {
@@ -830,47 +760,34 @@ private fun ExpressiveTodayScreen(
                             Text(
                                 text = when {
                                     active.prohibited != null -> if (langBn) "নিষিদ্ধ" else "Prohibited"
-                                    else -> if (langBn) "বাকি সময়" else "Remaining"
+                                    else -> if (langBn) "বাকি সময়" else "Remaining in"
                                 },
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.84f),
                                 style = MaterialTheme.typography.labelSmall
                             )
                             Text(
                                 text = PrayerEngine.formatHmsLocalized(active.remainingMs, langBn),
                                 color = MaterialTheme.colorScheme.onPrimary,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.SansSerif,
-                                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum")
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 25.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFeatureSettings = "tnum",
+                                    letterSpacing = (-0.5).sp
+                                )
                             )
                             Text(
-                                text = (if (langBn) "পরবর্তী: ${active.nextWaqt.displayBn}" else "Next: ${active.nextWaqt.displayEn}"),
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
+                                text = if (langBn) "পরবর্তী: ${active.nextWaqt.displayBn}" else "Next: ${active.nextWaqt.displayEn}",
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
                 }
-
-                if (active.prohibited != null) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (langBn) "নামাজের নিষিদ্ধ সময় — শেষ হওয়া পর্যন্ত অপেক্ষা করুন" else "Prohibited prayer time — please wait until this window ends",
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
             }
         }
 
-        // 4 Alternating Sculptural Key-Time Tiles
+        // 4 Alternating Sculptural Key-Time Tiles matching Screenshot 1
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             KeyTimeTile(
                 label = if (langBn) "সূর্যোদয়" else "Sunrise",
@@ -893,7 +810,7 @@ private fun ExpressiveTodayScreen(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             KeyTimeTile(
-                label = if (langBn) "সেহরির শেষ" else "Sahri End",
+                label = if (langBn) "সেহরির শেষ" else "Sahri Ends",
                 time = PrayerEngine.formatTimeLocalized(schedule.fajr, langBn),
                 bg = MaterialTheme.colorScheme.surfaceContainerHigh,
                 fg = MaterialTheme.colorScheme.onSurface,
@@ -912,7 +829,7 @@ private fun ExpressiveTodayScreen(
             )
         }
 
-        // Grouped Expandable Expressive Waqt Rows
+        // Grouped Expandable Waqt Rows (ZERO tap glow / ripple!)
         val times = mapOf(
             WaqtId.FAJR to schedule.fajr,
             WaqtId.DHUHR to schedule.dhuhr,
@@ -949,7 +866,7 @@ private fun ExpressiveTodayScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { expandedWaqt = if (isExpanded) null else waqt }
+                                .noRippleClickable { expandedWaqt = if (isExpanded) null else waqt }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -967,17 +884,22 @@ private fun ExpressiveTodayScreen(
                                 ) {
                                     Text(
                                         text = (if (langBn) waqt.displayBn else waqt.displayEn).take(1),
+                                        style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                                 Column {
-                                    Text(if (langBn) waqt.displayBn else waqt.displayEn, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = if (langBn) waqt.displayBn else waqt.displayEn,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     Text(
                                         text = eff?.let { if (langBn) it.displayBn else it.displayEn }
                                             ?: if (isCurrent) (if (langBn) "চলমান" else "Active") else (if (langBn) "পরবর্তী" else "Upcoming"),
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = eff?.let { statusSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -985,11 +907,15 @@ private fun ExpressiveTodayScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
                                     text = PrayerEngine.formatTimeLocalized(times[waqt] ?: 0L, langBn),
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontWeight = FontWeight.Bold,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.Bold
                                 )
-                                StatusShapeBadge(status = eff, darkTheme = darkTheme, sizeDp = 22)
+                                when (eff) {
+                                    PrayerStatus.IN_TIME -> Icon(Icons.Outlined.CheckCircle, null, tint = statusSolid(eff, darkTheme), modifier = Modifier.size(20.dp))
+                                    PrayerStatus.QAZA -> Icon(Icons.Outlined.AccessTime, null, tint = statusSolid(eff, darkTheme), modifier = Modifier.size(20.dp))
+                                    PrayerStatus.MISSED -> Icon(Icons.Rounded.Close, null, tint = statusSolid(eff, darkTheme), modifier = Modifier.size(20.dp))
+                                    null -> Icon(Icons.Outlined.AccessTime, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f), modifier = Modifier.size(20.dp))
+                                }
                             }
                         }
 
@@ -1025,7 +951,7 @@ private fun ExpressiveTodayScreen(
                                             .height(40.dp)
                                             .clip(if (selected) RoundedCornerShape(14.dp) else CircleShape)
                                             .background(bg)
-                                            .clickable { onSetStatus(waqt, st) },
+                                            .noRippleClickable { onSetStatus(waqt, st) },
                                         horizontalArrangement = Arrangement.Center,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -1055,7 +981,7 @@ private fun KeyTimeTile(
     time: String,
     bg: Color,
     fg: Color,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1070,8 +996,7 @@ private fun KeyTimeTile(
                 Text(
                     text = time,
                     style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.SansSerif
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
             icon()

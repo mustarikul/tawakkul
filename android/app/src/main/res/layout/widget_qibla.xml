@@ -31,7 +31,7 @@
                 android:id="@+id/qb_label"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/plus_jakarta_sans_bold"
                 android:text="Qibla"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -41,7 +41,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/plus_jakarta_sans_bold"
                 android:fontFeatureSettings="tnum"
                 android:text="277°"
                 android:textSize="26sp"
@@ -53,7 +53,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif"
+                android:fontFamily="@font/plus_jakarta_sans_medium"
                 android:maxLines="1"
                 android:text="15 Rajab"
                 android:textSize="11sp" />

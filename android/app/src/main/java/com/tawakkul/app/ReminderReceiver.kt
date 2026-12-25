@@ -1,98 +1,33 @@
 package com.tawakkul.app
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioManager
-import android.media.RingtoneManager
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import androidx.core.app.NotificationCompat
 
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        val prefs = context.getSharedPreferences(QuickTrackerWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
         val waqtName = intent.getStringExtra(EXTRA_WAQT_NAME) ?: "Prayer"
         val minutesBefore = intent.getIntExtra(EXTRA_MINUTES_BEFORE, 15)
-        val alertMode = intent.getStringExtra(EXTRA_ALERT_MODE) ?: "sound"
-        val respectRinger = intent.getBooleanExtra(EXTRA_RESPECT_RINGER, true)
+        val alertMode = intent.getStringExtra(EXTRA_ALERT_MODE) ?: prefs.getString("alert_mode", "sound") ?: "sound"
+        val toneId = intent.getStringExtra(EXTRA_TONE_ID) ?: prefs.getString("notif_tone", "chime") ?: "chime"
+        val respectRinger = intent.getBooleanExtra(EXTRA_RESPECT_RINGER, prefs.getBoolean("respect_ringer", true))
 
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val ringerMode = audioManager.ringerMode
-
-        val effectiveMode = if (respectRinger) {
-            when (ringerMode) {
-                AudioManager.RINGER_MODE_SILENT -> "silent"
-                AudioManager.RINGER_MODE_VIBRATE -> if (alertMode == "silent") "silent" else "vibrate"
-                else -> alertMode
-            }
-        } else {
-            alertMode
-        }
-
-        when (effectiveMode) {
-            "sound" -> playNotificationTone(context)
-            "vibrate" -> vibratePulse(context)
-        }
-
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "tawakkul_waqt_reminders"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                context.getString(R.string.channel_reminders),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                setSound(null, null) // Handled explicitly above to honor ringer mode
-            }
-            manager.createNotificationChannel(channel)
-        }
-
-        val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("$waqtName ending in $minutesBefore min")
-            .setContentText("Take a quiet moment to complete your prayer.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-
-        manager.notify(waqtName.hashCode(), notification)
-    }
-
-    private fun playNotificationTone(context: Context) {
-        try {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            val ringtone = RingtoneManager.getRingtone(context, uri)
-            ringtone?.play()
-        } catch (_: Exception) {
-            vibratePulse(context)
-        }
-    }
-
-    private fun vibratePulse(context: Context) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-                vm.defaultVibrator.vibrate(
-                    VibrationEffect.createWaveform(longArrayOf(0, 120, 80, 180), -1)
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                val v = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-                v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 120, 80, 180), -1))
-            }
-        } catch (_: Exception) {
-        }
+        NotificationTonePlayer.playTone(context, toneId, alertMode, respectRinger)
+        NotificationTonePlayer.postSystemNotification(
+            context = context,
+            title = "$waqtName ending in $minutesBefore min",
+            body = "Take a quiet moment to complete your prayer.",
+            notificationId = waqtName.hashCode()
+        )
     }
 
     companion object {
         const val EXTRA_WAQT_NAME = "waqt_name"
         const val EXTRA_MINUTES_BEFORE = "minutes_before"
         const val EXTRA_ALERT_MODE = "alert_mode"
+        const val EXTRA_TONE_ID = "tone_id"
         const val EXTRA_RESPECT_RINGER = "respect_ringer"
     }
 }
@@ -100,7 +35,6 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            // Re-sync widgets on reboot
             val updateIntent = Intent(context, QuickTrackerWidgetProvider::class.java).apply {
                 action = "android.appwidget.action.APPWIDGET_UPDATE"
             }

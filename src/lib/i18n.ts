@@ -106,7 +106,7 @@ export interface TranslationPack {
     vibrate: string;
     silent: string;
     respectRinger: string;
-    testTakbir: string;
+    previewNotification: string;
     updates: string;
     checkUpdates: string;
     upToDate: string;
@@ -238,7 +238,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       vibrate: 'Vibrate',
       silent: 'Silent',
       respectRinger: 'Respect phone ringer mode',
-      testTakbir: 'Preview notification',
+      previewNotification: 'Preview notification',
       updates: 'Updates & GitHub Releases',
       checkUpdates: 'Check for updates',
       upToDate: 'You are on the latest release.',
@@ -368,7 +368,7 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       vibrate: 'ভাইব্রেশন',
       silent: 'নীরব',
       respectRinger: 'ফোনের রিঙ্গার মোড মানুন',
-      testTakbir: 'নোটিফিকেশন প্রিভিউ দেখুন',
+      previewNotification: 'নোটিফিকেশন প্রিভিউ দেখুন',
       updates: 'আপডেট ও গিটহাব রিলিজ',
       checkUpdates: 'আপডেট খুঁজুন',
       upToDate: 'আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন।',

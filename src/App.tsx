@@ -296,7 +296,7 @@ export default function App() {
                   </AnimatePresence>
 
                   {/* Scrollable Phone Content */}
-                  <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-24">
+                  <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-4">
                     <AnimatePresence mode="wait">
                       <motion.div
                         key={tab}
@@ -350,49 +350,54 @@ export default function App() {
                     </AnimatePresence>
                   </div>
 
-                  {/* Compact Icons-Only Expressive Floating Pill Navigation */}
-                  <nav
-                    aria-label="Phone navigation"
-                    className="absolute bottom-4 left-1/2 z-20 flex h-12 w-[248px] -translate-x-1/2 items-center justify-between rounded-full p-1 shadow-xl"
-                    style={{ backgroundColor: 'var(--m3-surface-container-highest)' }}
+                  {/* Clean Bottom Bar Holding Compact Icons-Only Floating Pill Navigation */}
+                  <div
+                    className="relative z-20 flex shrink-0 flex-col items-center pt-2 pb-4"
+                    style={{ backgroundColor: 'var(--m3-surface)' }}
                   >
-                    {navItems.map((item) => {
-                      const Icon = item.icon;
-                      const active = tab === item.id;
-                      return (
-                        <motion.button
-                          key={item.id}
-                          type="button"
-                          whileTap={{ scale: 0.9 }}
-                          onClick={() => {
-                            triggerHaptic(8);
-                            setTab(item.id);
-                          }}
-                          aria-label={item.label}
-                          title={item.label}
-                          className="relative flex h-10 flex-1 items-center justify-center rounded-full cursor-pointer"
-                          style={{
-                            color: active
-                              ? 'var(--m3-on-primary)'
-                              : 'var(--m3-on-surface-variant)',
-                          }}
-                        >
-                          {active ? (
-                            <motion.span
-                              layoutId="pixel-floating-nav"
-                              transition={M3_FAST_SPRING}
-                              className="absolute inset-0 rounded-full"
-                              style={{ backgroundColor: 'var(--m3-primary)' }}
-                            />
-                          ) : null}
-                          <Icon className="relative z-10 h-5 w-5 shrink-0" />
-                        </motion.button>
-                      );
-                    })}
-                  </nav>
+                    <nav
+                      aria-label="Phone navigation"
+                      className="flex h-12 w-[248px] items-center justify-between rounded-full p-1 shadow-xl"
+                      style={{ backgroundColor: 'var(--m3-surface-container-highest)' }}
+                    >
+                      {navItems.map((item) => {
+                        const Icon = item.icon;
+                        const active = tab === item.id;
+                        return (
+                          <motion.button
+                            key={item.id}
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            onClick={() => {
+                              triggerHaptic(8);
+                              setTab(item.id);
+                            }}
+                            aria-label={item.label}
+                            title={item.label}
+                            className="relative flex h-10 flex-1 items-center justify-center rounded-full cursor-pointer"
+                            style={{
+                              color: active
+                                ? 'var(--m3-on-primary)'
+                                : 'var(--m3-on-surface-variant)',
+                            }}
+                          >
+                            {active ? (
+                              <motion.span
+                                layoutId="pixel-floating-nav"
+                                transition={M3_FAST_SPRING}
+                                className="absolute inset-0 rounded-full"
+                                style={{ backgroundColor: 'var(--m3-primary)' }}
+                              />
+                            ) : null}
+                            <Icon className="relative z-10 h-5 w-5 shrink-0" />
+                          </motion.button>
+                        );
+                      })}
+                    </nav>
+                  </div>
 
                   {/* Pixel 8a Gesture Handle */}
-                  <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-20 h-1 w-28 -translate-x-1/2 rounded-full bg-current opacity-25" />
+                  <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-30 h-1 w-28 -translate-x-1/2 rounded-full bg-current opacity-25" />
 
                   {/* In-Phone Snackbar Toast */}
                   <AnimatePresence>
