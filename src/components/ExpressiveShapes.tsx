@@ -65,8 +65,8 @@ function buildCircularWavyPath(
     const f = i / steps;
     const deg = startDeg + f * sweep;
     const rad = ((deg - 90) * Math.PI) / 180;
-    // Smooth taper at endpoints so stroke meets gap gracefully
-    const endFade = Math.min(1, f * 8, (1 - f) * 8);
+    // Crisp short taper right at the endpoints so the wave stays even across the arc
+    const endFade = Math.min(1, f * 14, (1 - f) * 14);
     const waveAngle = (deg / 360) * wavesPerCircle * Math.PI * 2 - phaseRad;
     const r = radius + Math.sin(waveAngle) * amplitude * endFade;
     const x = cx + r * Math.cos(rad);
@@ -127,7 +127,7 @@ export function CelestialSunArcDial({
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      setPhaseRad((p) => (p + dt * 0.58) % (Math.PI * 2));
+      setPhaseRad((p) => (p + dt * 1.45) % (Math.PI * 2));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -136,13 +136,13 @@ export function CelestialSunArcDial({
 
   const ringCx = 128;
   const ringCy = 128;
-  const ringR = 101;
+  const ringR = 100;
   const gapDeg = 9; // Explicit M3 track gap at both ends
   const activeEndDeg = pct * 360;
 
-  // Expressive M3 wave amplitude tapering cleanly to 0 at 0%/100%
-  const ampScale = Math.min(1, pct * 6, (1 - pct) * 6);
-  const amplitude = 6.2 * ampScale;
+  // Even, lively M3 Expressive wave amplitude (gentle fade only near 0%/100%)
+  const ampScale = Math.min(1, pct * 10, (1 - pct) * 10);
+  const amplitude = 7.4 * ampScale;
 
   const wavyActivePath = buildCircularWavyPath(
     ringCx,
@@ -151,7 +151,7 @@ export function CelestialSunArcDial({
     0,
     Math.max(10, activeEndDeg),
     amplitude,
-    9, // Rich, expressive yet spacious M3 wave rhythm
+    10, // Even, balanced expressive wave rhythm
     phaseRad
   );
 
@@ -356,7 +356,7 @@ export function CelestialSunArcDial({
  */
 export function WavyLinearBar({
   progress,
-  height = 22,
+  height = 24,
   color = 'var(--m3-primary)',
 }: {
   progress: number;
@@ -385,7 +385,7 @@ export function WavyLinearBar({
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
       last = now;
-      setPhaseRad((p) => (p + dt * 0.85) % (Math.PI * 2));
+      setPhaseRad((p) => (p + dt * 1.9) % (Math.PI * 2));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -395,9 +395,9 @@ export function WavyLinearBar({
   const strokeW = 5;
   const pad = strokeW / 2;
   const midY = height / 2;
-  const maxAmp = Math.max(2.5, (height - strokeW - 3) / 2);
+  const maxAmp = Math.max(4, (height - strokeW - 3) / 2);
   const clampedPct = Math.max(0.06, Math.min(0.96, progress));
-  const wavelength = 48; // Spacious, clearly wavy M3 Expressive rhythm
+  const wavelength = 40; // Even, lively M3 Expressive rhythm
   const gapPx = 10;
 
   const activeEndX = Math.max(pad + 10, clampedPct * width - pad);
@@ -406,15 +406,15 @@ export function WavyLinearBar({
 
   const wavePath = useMemo(() => {
     const span = Math.max(1, activeEndX - pad);
-    const steps = Math.max(24, Math.round(span / 2.2));
-    const ampScale = Math.min(1, clampedPct * 5, (1 - clampedPct) * 6);
+    const steps = Math.max(32, Math.round(span / 1.8));
+    const ampScale = Math.min(1, clampedPct * 8, (1 - clampedPct) * 8);
     const amp = maxAmp * ampScale;
     const pts: string[] = [];
     for (let i = 0; i <= steps; i++) {
       const f = i / steps;
       const x = pad + f * span;
-      // Gently taper at the very beginning & end so rounded caps align smoothly
-      const edgeTaper = Math.min(1, (x - pad) / 10, (activeEndX - x) / 10);
+      // Short even taper right at the rounded caps so the entire body waves uniformly
+      const edgeTaper = Math.min(1, (x - pad) / 6, (activeEndX - x) / 6);
       const y = midY + Math.sin((x / wavelength) * Math.PI * 2 - phaseRad) * amp * Math.max(0, edgeTaper);
       pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
     }
