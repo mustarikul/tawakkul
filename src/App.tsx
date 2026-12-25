@@ -225,27 +225,27 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen m3-canvas">
-        <div className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-          <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
-            <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight">
+        <div className="mx-auto max-w-[1440px] px-3 py-4 sm:px-5 lg:px-8 lg:py-6">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h1 className="font-display text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight">
               {t.appName}
             </h1>
-            <p className="text-xs font-medium m3-text-muted">
+            <p className="text-[11px] sm:text-xs font-medium m3-text-muted">
               Pixel 8a · Material 3 Expressive · com.tawakkul.app
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-8 xl:grid-cols-[412px_minmax(0,1fr)] items-start">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-[328px_minmax(0,1fr)] lg:grid-cols-[364px_minmax(0,1fr)] xl:grid-cols-[400px_minmax(0,1fr)] lg:gap-7 items-start">
             {/* LEFT STAGE: Authentic Interactive Pixel 8a Frame */}
-            <div className="mx-auto w-full max-w-[412px] xl:sticky xl:top-6">
+            <div className="mx-auto w-full max-w-[400px] md:max-w-none md:sticky md:top-4">
               <div
-                className="relative rounded-[48px] p-[11px] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.42)]"
+                className="relative rounded-[42px] lg:rounded-[48px] p-[9px] lg:p-[11px] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.42)]"
                 style={{
                   background: 'linear-gradient(155deg, #2d2c30 0%, #161618 100%)',
                 }}
               >
                 <div
-                  className="relative flex h-[760px] flex-col overflow-hidden rounded-[38px]"
+                  className="relative flex h-[690px] lg:h-[748px] flex-col overflow-hidden rounded-[34px] lg:rounded-[38px]"
                   style={{
                     backgroundColor: 'var(--m3-surface)',
                     color: 'var(--m3-on-surface)',

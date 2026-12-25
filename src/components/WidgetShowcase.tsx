@@ -389,9 +389,9 @@ export function WidgetShowcase({
         </article>
 
         {/* Remaining 3 Sculptural Widgets */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 items-stretch">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-stretch">
           {/* 2. Countdown Expressive Block (4x2) */}
-          <article className="sm:col-span-6 rounded-[34px] p-5 m3-primary-container-block flex flex-col justify-between gap-3">
+          <article className="lg:col-span-6 rounded-[34px] p-5 m3-primary-container-block flex flex-col justify-between gap-3">
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-display text-xl font-extrabold leading-none">
@@ -406,7 +406,7 @@ export function WidgetShowcase({
               </span>
             </div>
 
-            <p className="font-display text-4xl font-extrabold leading-none tabular-nums">
+            <p className="font-display text-3xl xl:text-4xl font-extrabold leading-none tabular-nums">
               {formatDurationHMS(current.remainingMs, lang)}
             </p>
 
@@ -419,7 +419,7 @@ export function WidgetShowcase({
           </article>
 
           {/* 3. Sculptural Scallop Qibla + Adaptive Icon Pair */}
-          <article className="sm:col-span-6 flex flex-col gap-3.5">
+          <article className="lg:col-span-6 flex flex-col gap-3.5">
             <div className="rounded-[34px] p-5 m3-tertiary-container-block flex items-center justify-between flex-1">
               <div>
                 <p className="text-[11px] font-bold opacity-75">{t.nav.qibla}</p>
@@ -484,9 +484,9 @@ export function WidgetShowcase({
           </article>
 
           {/* 4. Bento Expressive Timetable Widget (4x3) */}
-          <article className="sm:col-span-12 rounded-[34px] p-4 m3-tonal-highest grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
+          <article className="lg:col-span-12 rounded-[34px] p-4 m3-tonal-highest grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
             <div
-              className="sm:col-span-5 rounded-t-[32px] rounded-b-[18px] p-5 flex flex-col justify-between"
+              className="lg:col-span-5 rounded-t-[32px] rounded-b-[18px] p-5 flex flex-col justify-between"
               style={{ backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }}
             >
               <span className="text-[11px] font-bold opacity-85">{t.statuses.active}</span>
@@ -500,7 +500,7 @@ export function WidgetShowcase({
               </div>
             </div>
 
-            <div className="sm:col-span-7 grid grid-cols-2 gap-2">
+            <div className="lg:col-span-7 grid grid-cols-2 gap-2">
               {otherWaqts.map((w) => {
                 const eff = getEff(w);
                 const bs = statusBadgeStyle(eff);
