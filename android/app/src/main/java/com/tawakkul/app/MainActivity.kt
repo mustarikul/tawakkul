@@ -436,8 +436,8 @@ private fun ExpressiveTodayScreen(
                         modifier = Modifier.size(204.dp),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
-                        wavelength = 24.dp,
-                        waveSpeed = 24.dp,
+                        wavelength = 32.dp,
+                        waveSpeed = 28.dp,
                         gapSize = 6.dp,
                         amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 1f }
                     )

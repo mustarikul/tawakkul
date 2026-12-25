@@ -410,7 +410,7 @@ export function WidgetShowcase({
               {formatDurationHMS(current.remainingMs, lang)}
             </p>
 
-            <WavyLinearBar progress={current.progress} height={24} />
+            <WavyLinearBar progress={current.progress} height={22} />
 
             <div className="flex items-center justify-between text-[11px] font-bold opacity-80">
               <span>{t.extras.sunrise} {formatTime(schedule.sunrise, lang)}</span>

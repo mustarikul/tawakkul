@@ -43,10 +43,8 @@ export function buildScallopPath(
 }
 
 /**
- * Strict Material 3 Expressive Circular Wavy Arc:
- * - Spacious wavelength (7 calm undulations per 360°)
- * - Gentle amplitude (3.4px on r=104) tapering smoothly to 0 near 0%/100%
- * - Uniform round-capped stroke matching M3 spec proportions
+ * Pure, uniform harmonic circular sine wave path (zero linear pinching/kinks).
+ * Every crest and trough is mathematically identical with smooth rounded caps.
  */
 function buildCircularWavyPath(
   cx: number,
@@ -58,17 +56,15 @@ function buildCircularWavyPath(
   wavesPerCircle: number,
   phaseRad: number
 ): string {
-  const sweep = Math.max(2, endDeg - startDeg);
-  const steps = Math.max(36, Math.round(sweep * 1.2));
+  const sweep = Math.max(1, endDeg - startDeg);
+  const steps = Math.max(48, Math.round(sweep * 1.5));
   const pts: string[] = [];
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     const deg = startDeg + f * sweep;
     const rad = ((deg - 90) * Math.PI) / 180;
-    // Crisp short taper right at the endpoints so the wave stays even across the arc
-    const endFade = Math.min(1, f * 14, (1 - f) * 14);
     const waveAngle = (deg / 360) * wavesPerCircle * Math.PI * 2 - phaseRad;
-    const r = radius + Math.sin(waveAngle) * amplitude * endFade;
+    const r = radius + Math.sin(waveAngle) * amplitude;
     const x = cx + r * Math.cos(rad);
     const y = cy + r * Math.sin(rad);
     pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
@@ -97,9 +93,112 @@ function buildCleanArcPath(
 }
 
 /**
+ * Isolated 60fps SVG Ring using direct DOM path mutation (zero React re-renders per frame).
+ */
+function CircularWavyRing({ progress }: { progress: number }) {
+  const activePathRef = useRef<SVGPathElement>(null);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+
+  const ringCx = 128;
+  const ringCy = 128;
+  const ringR = 102;
+  const gapDeg = 9;
+  const wavesPerCircle = 12;
+  const baseAmplitude = 5.0; // Balanced, unmistakably wavy, never kinks
+
+  const pct = Math.max(0.03, Math.min(0.98, progress));
+  const activeEndDeg = pct * 360;
+  const trackPath = buildCleanArcPath(ringCx, ringCy, ringR, activeEndDeg + gapDeg, 360 - gapDeg);
+  const initialActivePath = buildCircularWavyPath(
+    ringCx,
+    ringCy,
+    ringR,
+    0,
+    Math.max(8, activeEndDeg),
+    pct <= 0.02 || pct >= 0.99 ? 0 : baseAmplitude,
+    wavesPerCircle,
+    0
+  );
+
+  useEffect(() => {
+    const el = activePathRef.current;
+    if (!el) return;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let raf = 0;
+    let phase = 0;
+    let last = performance.now();
+
+    const draw = (p: number) => {
+      const clamped = Math.max(0.03, Math.min(0.98, p));
+      const amp = clamped <= 0.02 || clamped >= 0.99 ? 0 : baseAmplitude;
+      el.setAttribute(
+        'd',
+        buildCircularWavyPath(
+          ringCx,
+          ringCy,
+          ringR,
+          0,
+          Math.max(8, clamped * 360),
+          amp,
+          wavesPerCircle,
+          phase
+        )
+      );
+    };
+
+    if (mq?.matches) {
+      draw(progressRef.current);
+      return;
+    }
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      phase = (phase + dt * 3.1) % (Math.PI * 2);
+      draw(progressRef.current);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <svg
+      viewBox="0 0 256 256"
+      className="h-full w-full"
+      role="progressbar"
+      aria-valuenow={Math.round(progress * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      {trackPath ? (
+        <path
+          d={trackPath}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.18"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+      ) : null}
+      <path
+        ref={activePathRef}
+        d={initialActivePath}
+        fill="none"
+        stroke="var(--m3-primary)"
+        strokeWidth="6.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
  * THE SIGNATURE HERO CENTERPIECE:
- * Sculptural Material 3 Expressive Celestial Sun-Arc Dial + Spec-Accurate
- * Circular Wavy Progress Ring (spacious 7-wave period, calm drift, explicit track gaps).
+ * Sculptural Material 3 Expressive Celestial Sun-Arc Dial + Buttery 60fps
+ * Circular Wavy Progress Ring.
  */
 export function CelestialSunArcDial({
   current,
@@ -115,53 +214,6 @@ export function CelestialSunArcDial({
   onQuickLog: () => void;
 }) {
   const isProhibited = Boolean(current.prohibited);
-  const pct = Math.max(0.04, Math.min(0.98, current.progress));
-
-  // Calm meditative phase drift matching M3 Expressive guidelines (~1 wave every ~10s)
-  const [phaseRad, setPhaseRad] = useState(0);
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq?.matches) return;
-    let raf = 0;
-    let last = performance.now();
-    const tick = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
-      setPhaseRad((p) => (p + dt * 1.45) % (Math.PI * 2));
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-
-  const ringCx = 128;
-  const ringCy = 128;
-  const ringR = 100;
-  const gapDeg = 9; // Explicit M3 track gap at both ends
-  const activeEndDeg = pct * 360;
-
-  // Even, lively M3 Expressive wave amplitude (gentle fade only near 0%/100%)
-  const ampScale = Math.min(1, pct * 10, (1 - pct) * 10);
-  const amplitude = 7.4 * ampScale;
-
-  const wavyActivePath = buildCircularWavyPath(
-    ringCx,
-    ringCy,
-    ringR,
-    0,
-    Math.max(10, activeEndDeg),
-    amplitude,
-    10, // Even, balanced expressive wave rhythm
-    phaseRad
-  );
-
-  const trackPath = buildCleanArcPath(
-    ringCx,
-    ringCy,
-    ringR,
-    activeEndDeg + gapDeg,
-    360 - gapDeg
-  );
 
   const scallopPath = useMemo(
     () => buildScallopPath(100, 100, 96, 87, 12),
@@ -265,38 +317,9 @@ export function CelestialSunArcDial({
         </svg>
       </div>
 
-      {/* Spec-Accurate Circular Wavy Progress Ring + Calm Scalloped Core */}
+      {/* Silky 60fps Circular Wavy Progress Ring + Calm Scalloped Core */}
       <div className="relative mx-auto -mt-2 flex h-[222px] w-[222px] items-center justify-center">
-        <svg
-          viewBox="0 0 256 256"
-          className="h-full w-full"
-          role="progressbar"
-          aria-valuenow={Math.round(current.progress * 100)}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          {/* Inactive Track Arc with explicit M3 gaps at both ends */}
-          {trackPath ? (
-            <path
-              d={trackPath}
-              fill="none"
-              stroke="currentColor"
-              strokeOpacity="0.18"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-          ) : null}
-
-          {/* Active Spacious Wavy Arc */}
-          <path
-            d={wavyActivePath}
-            fill="none"
-            stroke="var(--m3-primary)"
-            strokeWidth="6.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <CircularWavyRing progress={current.progress} />
 
         {/* Breathing Scalloped Centerpiece */}
         <motion.button
@@ -347,16 +370,34 @@ export function CelestialSunArcDial({
   );
 }
 
+function buildLinearWavePath(
+  startX: number,
+  endX: number,
+  midY: number,
+  amplitude: number,
+  wavelength: number,
+  phaseRad: number
+): string {
+  const span = Math.max(1, endX - startX);
+  const steps = Math.max(36, Math.round(span / 1.5));
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const x = startX + (i / steps) * span;
+    const y = midY + Math.sin((x / wavelength) * Math.PI * 2 - phaseRad) * amplitude;
+    pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
 /**
- * Strict Material 3 Expressive Linear Wavy Progress Indicator:
- * - Draws an exact pixel-space sine wave with NO edge clipping so BOTH start
- *   and end caps are crisp, true semicircular rounded strokes.
- * - Calm scrolling phase drift matching the hero circular dial.
- * - Explicit M3 gap between active wavy arc and flat inactive track + stop dot.
+ * Silky 60fps Material 3 Expressive Linear Wavy Progress Indicator:
+ * - Pure uniform harmonic sine wave (zero pinching/kinks anywhere)
+ * - Direct SVG path mutation via ref (zero React re-renders per frame)
+ * - True semicircular rounded stroke caps on BOTH beginning and end (no clipping!)
  */
 export function WavyLinearBar({
   progress,
-  height = 24,
+  height = 22,
   color = 'var(--m3-primary)',
 }: {
   progress: number;
@@ -364,8 +405,18 @@ export function WavyLinearBar({
   color?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const wavePathRef = useRef<SVGPathElement>(null);
   const [width, setWidth] = useState(260);
-  const [phaseRad, setPhaseRad] = useState(0);
+  const stateRef = useRef({ progress, width: 260 });
+  stateRef.current.progress = progress;
+  stateRef.current.width = width;
+
+  const strokeW = 5;
+  const pad = strokeW / 2 + 0.5;
+  const midY = height / 2;
+  const wavelength = 36;
+  const baseAmp = Math.min(4.8, (height - strokeW - 2) / 2);
+  const gapPx = 10;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -378,48 +429,42 @@ export function WavyLinearBar({
   }, []);
 
   useEffect(() => {
+    const pathEl = wavePathRef.current;
+    if (!pathEl) return;
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq?.matches) return;
     let raf = 0;
+    let phase = 0;
     let last = performance.now();
+
+    const draw = () => {
+      const { progress: p, width: w } = stateRef.current;
+      const clamped = Math.max(0.04, Math.min(0.96, p));
+      const endX = Math.max(pad + 6, clamped * w - pad);
+      const amp = clamped <= 0.02 || clamped >= 0.99 ? 0 : baseAmp;
+      pathEl.setAttribute('d', buildLinearWavePath(pad, endX, midY, amp, wavelength, phase));
+    };
+
+    if (mq?.matches) {
+      draw();
+      return;
+    }
+
     const tick = (now: number) => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      setPhaseRad((p) => (p + dt * 1.9) % (Math.PI * 2));
+      phase = (phase + dt * 3.4) % (Math.PI * 2);
+      draw();
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, []);
+  }, [pad, midY, baseAmp, wavelength]);
 
-  const strokeW = 5;
-  const pad = strokeW / 2;
-  const midY = height / 2;
-  const maxAmp = Math.max(4, (height - strokeW - 3) / 2);
-  const clampedPct = Math.max(0.06, Math.min(0.96, progress));
-  const wavelength = 40; // Even, lively M3 Expressive rhythm
-  const gapPx = 10;
-
-  const activeEndX = Math.max(pad + 10, clampedPct * width - pad);
+  const clampedPct = Math.max(0.04, Math.min(0.96, progress));
+  const activeEndX = Math.max(pad + 6, clampedPct * width - pad);
   const trackStartX = Math.min(width - pad, activeEndX + gapPx);
   const trackEndX = width - pad;
-
-  const wavePath = useMemo(() => {
-    const span = Math.max(1, activeEndX - pad);
-    const steps = Math.max(32, Math.round(span / 1.8));
-    const ampScale = Math.min(1, clampedPct * 8, (1 - clampedPct) * 8);
-    const amp = maxAmp * ampScale;
-    const pts: string[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const f = i / steps;
-      const x = pad + f * span;
-      // Short even taper right at the rounded caps so the entire body waves uniformly
-      const edgeTaper = Math.min(1, (x - pad) / 6, (activeEndX - x) / 6);
-      const y = midY + Math.sin((x / wavelength) * Math.PI * 2 - phaseRad) * amp * Math.max(0, edgeTaper);
-      pts.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
-    }
-    return pts.join(' ');
-  }, [activeEndX, pad, midY, maxAmp, clampedPct, wavelength, phaseRad]);
+  const initialWavePath = buildLinearWavePath(pad, activeEndX, midY, baseAmp, wavelength, 0);
 
   return (
     <div ref={containerRef} className="relative w-full" style={{ height }}>
@@ -433,8 +478,7 @@ export function WavyLinearBar({
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        {/* Flat inactive track with true rounded ends */}
-        {trackEndX - trackStartX > 4 ? (
+        {trackEndX - trackStartX > 6 ? (
           <line
             x1={trackStartX}
             y1={midY}
@@ -447,12 +491,11 @@ export function WavyLinearBar({
           />
         ) : null}
 
-        {/* End stop indicator dot */}
         <circle cx={trackEndX} cy={midY} r={2.5} fill={color} />
 
-        {/* Active wavy line with true semicircular rounded caps at BOTH ends */}
         <path
-          d={wavePath}
+          ref={wavePathRef}
+          d={initialWavePath}
           fill="none"
           stroke={color}
           strokeWidth={strokeW}
