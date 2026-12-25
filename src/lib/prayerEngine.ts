@@ -410,3 +410,70 @@ export function toBanglaDigits(input: string | number): string {
 export function formatNumber(input: string | number, lang: 'en' | 'bn'): string {
   return lang === 'bn' ? toBanglaDigits(input) : String(input);
 }
+
+/**
+ * Returns a Date inside the chosen prayer window or prohibited period so users
+ * can preview every Time-of-Prayer palette and the Deep Burgundy override live.
+ */
+export function getSceneDate(
+  scene: 'live' | 'fajr' | 'sunrise' | 'dhuhr' | 'zawal' | 'asr' | 'maghrib' | 'isha',
+  liveNow: Date,
+  schedule: DailyPrayerSchedule
+): Date {
+  if (scene === 'live') return liveNow;
+  const lerp = (a: Date, b: Date, f: number) =>
+    new Date(a.getTime() + (b.getTime() - a.getTime()) * f);
+  switch (scene) {
+    case 'fajr':
+      return lerp(schedule.fajr, schedule.sunrise, 0.48);
+    case 'sunrise':
+      return new Date(schedule.sunrise.getTime() + 6 * 60_000);
+    case 'dhuhr':
+      return lerp(schedule.dhuhr, schedule.asr, 0.35);
+    case 'zawal':
+      return new Date(schedule.zawalStart.getTime() + 4 * 60_000);
+    case 'asr':
+      return lerp(schedule.asr, schedule.maghrib, 0.42);
+    case 'maghrib':
+      return lerp(schedule.maghrib, schedule.isha, 0.38);
+    case 'isha':
+      return lerp(schedule.isha, schedule.nextFajr, 0.25);
+  }
+}
+
+/**
+ * Normalized position along the daytime sky dome (0 = sunrise, 0.5 = solar noon, 1 = sunset).
+ * Returns isDaytime=false for night/fajr-pre-sunrise so the dial shows a crescent moon orb.
+ */
+export function getSolarArcPosition(
+  now: Date,
+  schedule: DailyPrayerSchedule
+): { ratio: number; isDaytime: boolean; zawalStartRatio: number; zawalEndRatio: number } {
+  const t = now.getTime();
+  const rise = schedule.sunrise.getTime();
+  const set = schedule.maghrib.getTime();
+  const daySpan = Math.max(1, set - rise);
+  const zawalStartRatio = Math.max(0.05, Math.min(0.95, (schedule.zawalStart.getTime() - rise) / daySpan));
+  const zawalEndRatio = Math.max(zawalStartRatio + 0.02, Math.min(0.97, (schedule.dhuhr.getTime() - rise) / daySpan));
+
+  if (t >= rise && t <= set) {
+    return {
+      ratio: Math.max(0, Math.min(1, (t - rise) / daySpan)),
+      isDaytime: true,
+      zawalStartRatio,
+      zawalEndRatio,
+    };
+  }
+
+  // Night arc: progress from Maghrib to next Fajr/Sunrise
+  const nightStart = t > set ? set : set - 24 * 3_600_000;
+  const nightEnd = t > set ? schedule.nextFajr.getTime() : rise;
+  const nightSpan = Math.max(1, nightEnd - nightStart);
+  return {
+    ratio: Math.max(0, Math.min(1, (t - nightStart) / nightSpan)),
+    isDaytime: false,
+    zawalStartRatio,
+    zawalEndRatio,
+  };
+}
+

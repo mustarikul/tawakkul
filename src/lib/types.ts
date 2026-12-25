@@ -11,6 +11,16 @@ export type PrayerPhase =
 
 export type ProhibitedReason = 'sunrise' | 'zawal' | 'sunset' | null;
 
+export type ScenePreviewId =
+  | 'live'
+  | 'fajr'
+  | 'sunrise'
+  | 'dhuhr'
+  | 'zawal'
+  | 'asr'
+  | 'maghrib'
+  | 'isha';
+
 export type PrayerStatus = 'in_time' | 'qaza' | 'missed';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -44,6 +54,8 @@ export type FontSizeId = 'small' | 'standard' | 'large';
 
 export type ReminderAlertMode = 'sound' | 'vibrate' | 'silent';
 
+export type NotificationToneId = 'chime' | 'bell' | 'pulse' | 'system';
+
 export type LocationMode = 'auto' | 'manual';
 
 export interface CityPreset {
@@ -68,6 +80,7 @@ export interface UserSettings {
   reminderEnabled: boolean;
   reminderMinutesBefore: number;
   reminderMode: ReminderAlertMode;
+  notificationTone: NotificationToneId;
   respectRingerState: boolean;
   githubRepo: string;
   currentVersion: string;

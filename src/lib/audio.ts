@@ -1,4 +1,4 @@
-import type { ReminderAlertMode } from './types';
+import type { NotificationToneId, ReminderAlertMode } from './types';
 
 export function triggerHaptic(pattern: number | number[] = 12): void {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -10,12 +10,20 @@ export function triggerHaptic(pattern: number | number[] = 12): void {
   }
 }
 
+export const NOTIFICATION_TONES: Array<{ id: NotificationToneId; label: string }> = [
+  { id: 'chime', label: 'Chime' },
+  { id: 'bell', label: 'Soft Bell' },
+  { id: 'pulse', label: 'Warm Pulse' },
+  { id: 'system', label: 'Default' },
+];
+
 /**
- * Plays an expressive preview of the waqt-end "Allahu Akbar" reminder while
- * respecting the simulated/device ringer state and alert mode.
+ * Plays a clean synthesized notification tone while strictly respecting the
+ * device / simulated ringer state.
  */
-export function playTakbirPreview(
+export function playNotificationPreview(
   mode: ReminderAlertMode,
+  tone: NotificationToneId,
   respectRinger: boolean,
   ringerState: 'normal' | 'vibrate' | 'silent'
 ): { outcome: 'sound' | 'vibrate' | 'silent'; note: string } {
@@ -30,61 +38,61 @@ export function playTakbirPreview(
     : mode;
 
   if (effective === 'silent') {
-    return {
-      outcome: 'silent',
-      note: 'Suppressed silently to respect phone ringer mode.',
-    };
+    return { outcome: 'silent', note: 'Silent — honored phone ringer state.' };
   }
 
   if (effective === 'vibrate') {
-    triggerHaptic([80, 60, 120]);
-    return {
-      outcome: 'vibrate',
-      note: 'Vibration pulse sent (ringer set to Vibrate or alert mode is Vibrate).',
-    };
+    triggerHaptic([70, 50, 110]);
+    return { outcome: 'vibrate', note: 'Vibrated — honored alert mode / ringer state.' };
   }
 
-  // Sound mode: gentle mosque chime + Arabic/Takbir utterance when speech synthesis is available
-  triggerHaptic([40, 40, 60]);
+  triggerHaptic([30, 30, 50]);
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (AudioCtx) {
       const ctx = new AudioCtx();
       const now = ctx.currentTime;
-      const notes = [293.66, 369.99, 440]; // D major warm resonant chord
-      notes.forEach((freq, i) => {
+      const pattern: Array<{ freq: number; delay: number; dur: number; type: OscillatorType }> =
+        tone === 'bell'
+          ? [
+              { freq: 587.33, delay: 0, dur: 0.9, type: 'sine' },
+              { freq: 880, delay: 0.04, dur: 0.7, type: 'sine' },
+            ]
+          : tone === 'pulse'
+            ? [
+                { freq: 392, delay: 0, dur: 0.25, type: 'triangle' },
+                { freq: 493.88, delay: 0.28, dur: 0.35, type: 'triangle' },
+              ]
+            : tone === 'system'
+              ? [
+                  { freq: 523.25, delay: 0, dur: 0.22, type: 'sine' },
+                  { freq: 659.25, delay: 0.18, dur: 0.32, type: 'sine' },
+                ]
+              : [
+                  { freq: 440, delay: 0, dur: 0.45, type: 'sine' },
+                  { freq: 554.37, delay: 0.16, dur: 0.5, type: 'sine' },
+                  { freq: 659.25, delay: 0.32, dur: 0.65, type: 'sine' },
+                ];
+
+      pattern.forEach((n) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + i * 0.14);
-        gain.gain.setValueAtTime(0.0001, now + i * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.14 + 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 1.1);
+        osc.type = n.type;
+        osc.frequency.setValueAtTime(n.freq, now + n.delay);
+        gain.gain.setValueAtTime(0.0001, now + n.delay);
+        gain.gain.exponentialRampToValueAtTime(0.09, now + n.delay + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + n.delay + n.dur);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + i * 0.14);
-        osc.stop(now + i * 0.14 + 1.15);
+        osc.start(now + n.delay);
+        osc.stop(now + n.delay + n.dur + 0.05);
       });
     }
   } catch {
-    // Fallback silently if audio context blocked
+    // AudioContext unavailable
   }
 
-  try {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance('Allahu Akbar');
-      utter.rate = 0.78;
-      utter.pitch = 0.85;
-      utter.volume = 0.9;
-      window.speechSynthesis.speak(utter);
-    }
-  } catch {
-    // Ignore if speech synthesis unavailable
-  }
-
-  return {
-    outcome: 'sound',
-    note: 'Played "Allahu Akbar" reminder preview. On Android, the app uses res/raw/allahu_akbar_imam.wav via AudioManager.',
-  };
+  return { outcome: 'sound', note: `Notification tone played (${tone}).` };
 }

@@ -2,75 +2,143 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="16dp">
+    android:background="@drawable/widget_pill_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="8dp">
 
+    <!-- Compact Waqt rail (F · D · A · M · I) -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/widget_waqt_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Dhuhr"
+            android:textColor="#FF241B14"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/bead_fajr"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/widget_bead_pending"
+                android:gravity="center"
+                android:text="F"
+                android:textColor="#FF241B14"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bead_dhuhr"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/widget_bead_pending"
+                android:gravity="center"
+                android:text="D"
+                android:textColor="#FF241B14"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bead_asr"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/widget_bead_pending"
+                android:gravity="center"
+                android:text="A"
+                android:textColor="#FF241B14"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bead_maghrib"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/widget_bead_pending"
+                android:gravity="center"
+                android:text="M"
+                android:textColor="#FF241B14"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/bead_isha"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:background="@drawable/widget_bead_pending"
+                android:gravity="center"
+                android:text="I"
+                android:textColor="#FF241B14"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Instant 1-tap semantic action cluster -->
+    <LinearLayout
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <TextView
-            android:id="@+id/widget_waqt_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Dhuhr"
-            android:textColor="#FF201A15"
-            android:textSize="18sp"
+            android:id="@+id/btn_mark_in_time"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/widget_bead_in_time"
+            android:contentDescription="In Time"
+            android:gravity="center"
+            android:text="✓"
+            android:textColor="#FFFFFFFF"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/widget_waqt_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Pending"
-            android:textColor="#FFA66D2E"
+            android:id="@+id/btn_mark_qaza"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="5dp"
+            android:background="@drawable/widget_bead_qaza"
+            android:contentDescription="Qaza"
+            android:gravity="center"
+            android:text="Q"
+            android:textColor="#FFFFFFFF"
             android:textSize="13sp"
             android:textStyle="bold" />
-    </LinearLayout>
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btn_mark_in_time"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_btn_primary"
-            android:text="In Time"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btn_mark_qaza"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_btn_tonal"
-            android:text="Qaza"
-            android:textAllCaps="false"
-            android:textColor="#FF201A15"
-            android:textSize="12sp" />
-
-        <Button
+        <TextView
             android:id="@+id/btn_mark_missed"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:background="@drawable/widget_btn_tonal"
-            android:text="Missed"
-            android:textAllCaps="false"
-            android:textColor="#FF201A15"
-            android:textSize="12sp" />
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/widget_bead_missed"
+            android:contentDescription="Missed"
+            android:gravity="center"
+            android:text="×"
+            android:textColor="#FFFFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

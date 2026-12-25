@@ -5,9 +5,7 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationEffect
@@ -37,7 +35,7 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         when (effectiveMode) {
-            "sound" -> playTakbir(context)
+            "sound" -> playNotificationTone(context)
             "vibrate" -> vibratePulse(context)
         }
 
@@ -57,7 +55,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("$waqtName ending in $minutesBefore min")
-            .setContentText("Allahu Akbar — remember to complete your prayer.")
+            .setContentText("Take a quiet moment to complete your prayer.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
@@ -65,25 +63,11 @@ class ReminderReceiver : BroadcastReceiver() {
         manager.notify(waqtName.hashCode(), notification)
     }
 
-    private fun playTakbir(context: Context) {
+    private fun playNotificationTone(context: Context) {
         try {
-            // Optional bundled imam Takbir recording: res/raw/allahu_akbar_imam.wav or .mp3
-            val rawId = context.resources.getIdentifier("allahu_akbar_imam", "raw", context.packageName)
-            if (rawId != 0) {
-                val player = MediaPlayer.create(context, rawId)
-                player?.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                player?.setOnCompletionListener { it.release() }
-                player?.start()
-            } else {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val ringtone = RingtoneManager.getRingtone(context, uri)
-                ringtone?.play()
-            }
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val ringtone = RingtoneManager.getRingtone(context, uri)
+            ringtone?.play()
         } catch (_: Exception) {
             vibratePulse(context)
         }
