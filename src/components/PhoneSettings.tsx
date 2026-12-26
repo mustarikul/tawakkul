@@ -405,88 +405,145 @@ export function PhoneSettings({
         </div>
       </section>
 
-      {/* Reminders & Notification Tone Preview */}
+      {/* Optional Waqt-End Reminders */}
       <section className="rounded-[28px] p-4 m3-tonal-high space-y-2.5">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold m3-text-muted">{t.settings.reminders}</p>
-          <span className="font-mono-num text-[11px] font-bold">
-            {formatNumber(settings.reminderMinutesBefore, lang)}m
-          </span>
-        </div>
-        <div className="grid grid-cols-5 gap-1">
-          {[5, 10, 15, 20, 30].map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onUpdate({ reminderMinutesBefore: m })}
-              className="h-9 rounded-2xl text-[11px] font-bold font-mono-num cursor-pointer"
-              style={
-                settings.reminderMinutesBefore === m
-                  ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                  : { backgroundColor: 'var(--m3-surface-container-low)' }
-              }
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-display text-sm font-bold leading-tight">{t.settings.reminders}</p>
+            <p
+              className="text-[11px] font-medium"
+              style={{
+                color: settings.reminderEnabled ? 'var(--m3-primary)' : 'var(--m3-on-surface-variant)',
+              }}
             >
-              {formatNumber(m, lang)}
-            </button>
-          ))}
+              {settings.reminderEnabled
+                ? lang === 'bn'
+                  ? 'সঠিক সময়ে অ্যালার্টের জন্য ব্যাকগ্রাউন্ডে চলছে'
+                  : 'Running quietly in background for reliable alerts'
+                : lang === 'bn'
+                  ? 'ঐচ্ছিক · চালু করলে ব্যাকগ্রাউন্ডে সক্রিয় থাকবে'
+                  : 'Optional · enables background reminder service'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.reminderEnabled}
+            onClick={() => {
+              const next = !settings.reminderEnabled;
+              if (next) haptics.confirm();
+              else haptics.tick();
+              onUpdate({ reminderEnabled: next });
+            }}
+            className="relative flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer"
+            style={{
+              backgroundColor: settings.reminderEnabled
+                ? 'var(--m3-primary)'
+                : 'var(--m3-surface-container-low)',
+            }}
+          >
+            <motion.span
+              layout
+              transition={M3_FAST_SPRING}
+              className="h-6 w-6 rounded-full shadow-sm"
+              style={{
+                marginLeft: settings.reminderEnabled ? 'auto' : 0,
+                backgroundColor: settings.reminderEnabled
+                  ? 'var(--m3-on-primary)'
+                  : 'var(--m3-on-surface-variant)',
+              }}
+            />
+          </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-1 rounded-full p-1 m3-tonal-low">
-          {(['sound', 'vibrate', 'silent'] as ReminderAlertMode[]).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => onUpdate({ reminderMode: mode })}
-              className="h-8 rounded-full text-[11px] font-bold cursor-pointer"
-              style={
-                settings.reminderMode === mode
-                  ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                  : undefined
-              }
-            >
-              {t.settings[mode]}
-            </button>
-          ))}
-        </div>
+        {settings.reminderEnabled ? (
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold m3-text-muted">{t.settings.minutesBefore}</p>
+              <span className="font-mono-num text-[11px] font-bold">
+                {formatNumber(settings.reminderMinutesBefore, lang)}m
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {[5, 10, 15, 20, 30].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onUpdate({ reminderMinutesBefore: m })}
+                  className="h-9 rounded-2xl text-[11px] font-bold font-mono-num cursor-pointer"
+                  style={
+                    settings.reminderMinutesBefore === m
+                      ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
+                      : { backgroundColor: 'var(--m3-surface-container-low)' }
+                  }
+                >
+                  {formatNumber(m, lang)}
+                </button>
+              ))}
+            </div>
 
-        {/* Notification Tone Picker */}
-        <div className="grid grid-cols-2 gap-1.5">
-          {NOTIFICATION_TONES.map((tone) => (
+            <div className="grid grid-cols-3 gap-1 rounded-full p-1 m3-tonal-low">
+              {(['sound', 'vibrate', 'silent'] as ReminderAlertMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => onUpdate({ reminderMode: mode })}
+                  className="h-8 rounded-full text-[11px] font-bold cursor-pointer"
+                  style={
+                    settings.reminderMode === mode
+                      ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
+                      : undefined
+                  }
+                >
+                  {t.settings[mode]}
+                </button>
+              ))}
+            </div>
+
+            {/* Notification Tone Picker */}
+            <div className="grid grid-cols-2 gap-1.5">
+              {NOTIFICATION_TONES.map((tone) => (
+                <button
+                  key={tone.id}
+                  type="button"
+                  onClick={() => {
+                    haptics.tick();
+                    onUpdate({ notificationTone: tone.id as NotificationToneId });
+                    playNotificationPreview(
+                      'sound',
+                      tone.id as NotificationToneId,
+                      false,
+                      'normal'
+                    );
+                  }}
+                  className="h-9 rounded-2xl text-[11px] font-bold cursor-pointer"
+                  style={
+                    settings.notificationTone === tone.id
+                      ? {
+                          backgroundColor: 'var(--m3-primary-container)',
+                          color: 'var(--m3-on-primary-container)',
+                        }
+                      : { backgroundColor: 'var(--m3-surface-container-low)' }
+                  }
+                >
+                  {tone.label}
+                </button>
+              ))}
+            </div>
+
             <button
-              key={tone.id}
               type="button"
               onClick={() => {
-                onUpdate({ notificationTone: tone.id as NotificationToneId });
-                playNotificationPreview(
-                  'sound',
-                  tone.id as NotificationToneId,
-                  false,
-                  'normal'
-                );
+                haptics.press();
+                onPreviewNotification();
               }}
-              className="h-9 rounded-2xl text-[11px] font-bold cursor-pointer"
-              style={
-                settings.notificationTone === tone.id
-                  ? {
-                      backgroundColor: 'var(--m3-primary-container)',
-                      color: 'var(--m3-on-primary-container)',
-                    }
-                  : { backgroundColor: 'var(--m3-surface-container-low)' }
-              }
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-full text-xs font-bold m3-primary-block cursor-pointer active:scale-95 transition-transform"
             >
-              {tone.label}
+              <BellRing className="h-3.5 w-3.5" />
+              <span>{t.settings.previewNotification}</span>
             </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={onPreviewNotification}
-          className="flex h-10 w-full items-center justify-center gap-2 rounded-full text-xs font-bold m3-primary-block cursor-pointer active:scale-95 transition-transform"
-        >
-          <BellRing className="h-3.5 w-3.5" />
-          <span>{t.settings.previewNotification}</span>
-        </button>
+          </div>
+        ) : null}
       </section>
 
       {/* App Updates (hardcoded repo, M3 Expressive in-app download progress) */}
@@ -626,7 +683,10 @@ export function PhoneSettings({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={onExportBackup}
+            onClick={() => {
+              haptics.press();
+              onExportBackup();
+            }}
             className="flex h-10 items-center justify-center gap-1.5 rounded-full text-xs font-bold m3-primary-container-block cursor-pointer active:scale-95 transition-transform"
           >
             <Download className="h-3.5 w-3.5" />
@@ -634,7 +694,10 @@ export function PhoneSettings({
           </button>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              haptics.press();
+              fileInputRef.current?.click();
+            }}
             className="flex h-10 items-center justify-center gap-1.5 rounded-full text-xs font-bold m3-tonal-low cursor-pointer active:scale-95 transition-transform"
           >
             <Upload className="h-3.5 w-3.5" />

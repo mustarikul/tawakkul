@@ -1,9 +1,10 @@
 import { motion } from 'framer-motion';
 import {
+  Ban,
   Check,
   Clock3,
   Moon,
-  Navigation2,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -33,7 +34,6 @@ import {
   M3_FAST_SPRING,
   M3_SPATIAL_SPRING,
   MosqueArchGlyph,
-  WavyLinearBar,
   buildScallopPath,
 } from './ExpressiveShapes';
 
@@ -101,7 +101,7 @@ export function WidgetShowcase({
     () => calculateQibla(settings.selectedCity.lat, settings.selectedCity.lng),
     [settings.selectedCity.lat, settings.selectedCity.lng]
   );
-  const scallopIcon = useMemo(() => buildScallopPath(50, 50, 48, 41, 10), []);
+  const scallopMedallion = useMemo(() => buildScallopPath(50, 50, 48.5, 43.5, 12), []);
 
   const waqtTimes: Record<WaqtId, Date> = {
     fajr: schedule.fajr,
@@ -122,6 +122,7 @@ export function WidgetShowcase({
 
   const isProhibited = Boolean(current.prohibited);
   const isNafl = current.isNafl && !isProhibited;
+  const isDayFard = !isProhibited && !isNafl && (current.activeWaqt === 'dhuhr' || current.activeWaqt === 'asr');
   const activePeriodTitle = isProhibited
     ? current.prohibited === 'sunrise'
       ? `${t.extras.sunrise} (${t.hero.prohibitedTitle.split(' ')[0]})`
@@ -134,7 +135,14 @@ export function WidgetShowcase({
 
   const selectedStarted = isWaqtStarted(widgetSelectedWaqt, now, schedule);
   const selectedWaqtStatus = getEff(widgetSelectedWaqt);
-  const otherWaqts = WAQT_ORDER.filter((w) => w !== current.activeWaqt);
+  const formatCompactTime = (d: Date) => {
+    const h = d.getHours();
+    const m = d.getMinutes().toString().padStart(2, '0');
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    const suffix = lang === 'bn' ? (h < 12 ? ' সকাল' : ' বি') : h < 12 ? 'a' : 'p';
+    return `${formatNumber(h12, lang)}:${formatNumber(m, lang)}${suffix}`;
+  };
+  const pct = Math.max(3, Math.min(100, Math.round(current.progress * 100)));
 
   return (
     <div className="space-y-5">
@@ -415,65 +423,226 @@ export function WidgetShowcase({
           </div>
         </article>
 
-        {/* Remaining 3 Sculptural Widgets */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-stretch">
-          {/* 2. Countdown Expressive Block (4x2) */}
-          <article className="lg:col-span-6 rounded-[34px] p-5 m3-primary-container-block flex flex-col justify-between gap-3">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-display text-xl font-extrabold leading-none">
+        {/* Reimagined Compact Secondary Widgets */}
+        <div className="space-y-4">
+          {/* 2. Reimagined Live Waqt Strip (4x1) */}
+          <article className="space-y-2">
+            <p className="text-[11px] font-bold m3-text-muted px-1">
+              {lang === 'bn' ? 'লাইভ ওয়াক্ত স্ট্রিপ (৪×১)' : 'Live Waqt Strip (4×1)'}
+            </p>
+            <div className="rounded-full px-3.5 py-2.5 m3-primary-container-block flex items-center gap-3">
+              <span
+                className="flex h-11 w-11 shrink-0 items-center justify-center"
+                style={{
+                  borderRadius: isProhibited ? '12px' : isNafl ? '15px' : '999px',
+                  backgroundColor: 'var(--m3-primary)',
+                  color: 'var(--m3-on-primary)',
+                }}
+              >
+                {isProhibited ? (
+                  <Ban className="h-5 w-5 stroke-[2.4]" />
+                ) : isNafl ? (
+                  <Sparkles className="h-5 w-5 stroke-[2.3]" />
+                ) : isDayFard ? (
+                  <Sun className="h-5 w-5 stroke-[2.3]" />
+                ) : (
+                  <Moon className="h-5 w-5 stroke-[2.3]" />
+                )}
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <p className="font-display text-lg font-extrabold leading-tight truncate">
                   {activePeriodTitle}
                 </p>
-                <p className="mt-1 text-[11px] font-semibold opacity-75">
-                  {isNafl ? `${t.naflNote} · ` : ''}
-                  {t.hero.endsAt} {formatTime(current.windowEnd, lang)}
+                <p className="font-mono-num text-[11px] font-semibold opacity-80 truncate">
+                  {t.hero.endsAt} {formatTime(current.windowEnd, lang)} · {formatNumber(pct, lang)}%
                 </p>
               </div>
-              <span className="font-mono-num text-xs font-bold opacity-80">
-                {formatNumber(Math.round(current.progress * 100), lang)}%
-              </span>
-            </div>
 
-            <p className="font-display text-3xl xl:text-4xl font-extrabold leading-none tabular-nums">
-              {formatDurationHMS(current.remainingMs, lang)}
-            </p>
-
-            <WavyLinearBar progress={current.progress} height={22} />
-
-            <div className="flex items-center justify-between text-[11px] font-bold opacity-80">
-              <span>{t.extras.sunrise} {formatTime(schedule.sunrise, lang)}</span>
-              <span>{t.extras.iftar} {formatTime(schedule.iftar, lang)}</span>
+              <div className="flex flex-col items-end gap-1.5 shrink-0 w-28 sm:w-32">
+                <p className="font-display text-lg sm:text-xl font-extrabold leading-none tabular-nums">
+                  {formatDurationHMS(current.remainingMs, lang)}
+                </p>
+                {/* Clean non-distorted capsule progress bar with end pip */}
+                <div className="relative h-2 w-full flex items-center">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: 'var(--m3-primary)',
+                    }}
+                  />
+                  {pct < 94 ? (
+                    <div
+                      className="h-full flex-1 rounded-full ml-1"
+                      style={{ backgroundColor: 'color-mix(in srgb, var(--m3-on-primary-container) 22%, transparent)' }}
+                    />
+                  ) : null}
+                  {pct < 92 ? (
+                    <span
+                      className="absolute right-0.5 h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--m3-primary)' }}
+                    />
+                  ) : null}
+                </div>
+              </div>
             </div>
           </article>
 
-          {/* 3. Sculptural Scallop Qibla + Adaptive Icon Pair */}
-          <article className="lg:col-span-6 flex flex-col gap-3.5">
-            <div className="rounded-[34px] p-5 m3-tertiary-container-block flex items-center justify-between flex-1">
-              <div>
-                <p className="text-[11px] font-bold opacity-75">{t.nav.qibla}</p>
-                <p className="font-display text-3xl font-extrabold tabular-nums">
-                  {formatNumber(Math.round(qibla.bearing), lang)}°
-                </p>
-                <p className="text-xs font-semibold opacity-80">
-                  {formatNumber(schedule.hijri.day, lang)} {t.hijriMonths[schedule.hijri.monthIndex]}
-                </p>
+          {/* 3. Reimagined Daily Timetable Dock (4x1) */}
+          <article className="space-y-2">
+            <p className="text-[11px] font-bold m3-text-muted px-1">
+              {lang === 'bn' ? 'দৈনিক সময়সূচি ডক (৪×১)' : 'Daily Timetable Dock (4×1)'}
+            </p>
+            <div className="rounded-[28px] p-2.5 sm:p-3 m3-tonal-highest space-y-2">
+              <div className="flex items-center justify-between px-1.5">
+                <span className="font-mono-num text-[11px] font-bold m3-text-muted">
+                  {formatNumber(schedule.hijri.day, lang)} {t.hijriMonths[schedule.hijri.monthIndex].slice(0, 6)}{' '}
+                  {formatNumber(schedule.hijri.year, lang)}
+                </span>
+                <span
+                  className="rounded-full px-2 py-0.5 text-[9px] font-extrabold tracking-wider uppercase"
+                  style={
+                    isProhibited
+                      ? { backgroundColor: 'var(--m3-error-container)', color: 'var(--m3-on-error-container)' }
+                      : isNafl
+                        ? { backgroundColor: 'var(--m3-secondary-container)', color: 'var(--m3-on-secondary-container)' }
+                        : schedule.isFriday
+                          ? { backgroundColor: 'var(--m3-primary-container)', color: 'var(--m3-on-primary-container)' }
+                          : { backgroundColor: 'var(--m3-surface)', color: 'var(--m3-on-surface-variant)' }
+                  }
+                >
+                  {isProhibited
+                    ? lang === 'bn'
+                      ? 'নিষিদ্ধ'
+                      : 'Prohibited'
+                    : isNafl
+                      ? lang === 'bn'
+                        ? 'নফল'
+                        : 'Nafl'
+                      : schedule.isFriday
+                        ? lang === 'bn'
+                          ? 'জুম্মা'
+                          : 'Jumma'
+                        : settings.selectedCity.name}
+                </span>
               </div>
-              <div className="relative flex h-20 w-20 items-center justify-center shrink-0">
-                <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full m3-spin-slow">
-                  <path d={scallopIcon} fill="var(--m3-tertiary)" />
-                </svg>
-                <Navigation2
-                  className="relative z-10 h-7 w-7"
-                  style={{
-                    color: 'var(--m3-on-tertiary)',
-                    transform: `rotate(${qibla.bearing}deg)`,
-                  }}
-                />
+
+              <div className="grid grid-cols-5 gap-1.5">
+                {WAQT_ORDER.map((w) => {
+                  const isCurrent = !isNafl && !isProhibited && w === current.activeWaqt;
+                  const eff = getEff(w);
+                  const bs = statusBadgeStyle(eff);
+                  const shortName =
+                    w === 'dhuhr' && schedule.isFriday
+                      ? t.jumma
+                      : w === 'maghrib'
+                        ? lang === 'bn'
+                          ? 'মাগরিব'
+                          : 'Magh'
+                        : getWaqtLabel(w, schedule.isFriday, t.waqts, t.jumma);
+                  return (
+                    <div
+                      key={w}
+                      className="rounded-[16px] py-2 px-1 flex flex-col items-center justify-center gap-0.5"
+                      style={{
+                        backgroundColor: isCurrent ? 'var(--m3-primary)' : 'var(--m3-surface-container-low)',
+                        color: isCurrent ? 'var(--m3-on-primary)' : 'var(--m3-on-surface)',
+                      }}
+                    >
+                      <span className="font-display text-[11px] font-extrabold leading-tight truncate max-w-full">
+                        {shortName}
+                      </span>
+                      <span
+                        className="font-mono-num text-[11px] font-extrabold leading-tight"
+                        style={{ opacity: isCurrent ? 0.9 : 0.72 }}
+                      >
+                        {formatCompactTime(waqtTimes[w])}
+                      </span>
+                      <span
+                        className="mt-0.5 h-1.5 w-1.5 rounded-full"
+                        style={{
+                          backgroundColor: eff
+                            ? bs.bg
+                            : isCurrent
+                              ? 'color-mix(in srgb, var(--m3-on-primary) 48%, transparent)'
+                              : 'color-mix(in srgb, var(--m3-on-surface-variant) 24%, transparent)',
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
+          </article>
+
+          {/* 4. Reimagined Qibla Compass Medallion (2x2) + Adaptive Icon Trio */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 items-center">
+            <article className="sm:col-span-5 flex flex-col items-start gap-2">
+              <p className="text-[11px] font-bold m3-text-muted px-1">
+                {lang === 'bn' ? 'কিবলা কম্পাস (২×২)' : 'Qibla Compass (2×2)'}
+              </p>
+              <div className="relative h-40 w-40 shrink-0 mx-auto sm:mx-0">
+                <svg viewBox="0 0 100 100" className="h-full w-full">
+                  <path d={scallopMedallion} fill="var(--m3-tertiary-container)" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="34.5"
+                    fill="none"
+                    stroke="var(--m3-on-tertiary-container)"
+                    strokeOpacity="0.24"
+                    strokeWidth="0.9"
+                  />
+                  {Array.from({ length: 24 }).map((_, i) => {
+                    if (i === 0) return null;
+                    const rad = ((i * 15 - 90) * Math.PI) / 180;
+                    const isCard = i % 6 === 0;
+                    const r2 = 34.5;
+                    const r1 = isCard ? 30.2 : 32.3;
+                    return (
+                      <line
+                        key={i}
+                        x1={50 + Math.cos(rad) * r1}
+                        y1={50 + Math.sin(rad) * r1}
+                        x2={50 + Math.cos(rad) * r2}
+                        y2={50 + Math.sin(rad) * r2}
+                        stroke="var(--m3-on-tertiary-container)"
+                        strokeOpacity="0.28"
+                        strokeWidth={isCard ? 1.2 : 0.7}
+                        strokeLinecap="round"
+                      />
+                    );
+                  })}
+                  {/* North pip */}
+                  <circle cx="50" cy="15.5" r="2.2" fill="var(--status-missed)" />
+                  {/* Exact bearing Qibla pointer orbiting the dial ring */}
+                  <g transform={`rotate(${qibla.bearing} 50 50)`}>
+                    <path d="M50 9.5 L55.2 21.5 L50 18.8 L44.8 21.5 Z" fill="var(--m3-tertiary)" />
+                  </g>
+                </svg>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span
+                    className="font-display text-3xl font-extrabold leading-none tabular-nums -mt-2"
+                    style={{ color: 'var(--m3-on-tertiary-container)' }}
+                  >
+                    {formatNumber(Math.round(qibla.bearing), lang)}°
+                  </span>
+                  <span
+                    className="mt-2 rounded-full px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider uppercase max-w-[92px] truncate"
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--m3-on-tertiary-container) 14%, transparent)',
+                      color: 'var(--m3-on-tertiary-container)',
+                    }}
+                  >
+                    {settings.selectedCity.name}
+                  </span>
+                </div>
+              </div>
+            </article>
 
             {/* Adaptive & Monochrome Mosque Arch Icon Trio */}
-            <div className="rounded-[28px] p-4 m3-tonal-highest flex items-center justify-between gap-2">
+            <article className="sm:col-span-7 rounded-[28px] p-4 m3-tonal-highest flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-display text-xs font-extrabold truncate">
                   {t.widgets.adaptiveIcon}
@@ -508,63 +677,8 @@ export function WidgetShowcase({
                   <MosqueArchGlyph className="h-7 w-7" color="currentColor" />
                 </div>
               </div>
-            </div>
-          </article>
-
-          {/* 4. Bento Expressive Timetable Widget (4x3) */}
-          <article className="lg:col-span-12 rounded-[34px] p-4 m3-tonal-highest grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-            <div
-              className="lg:col-span-5 rounded-t-[32px] rounded-b-[18px] p-5 flex flex-col justify-between"
-              style={{ backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }}
-            >
-              <span className="text-[11px] font-bold opacity-85">
-                {isProhibited
-                  ? t.hero.prohibitedTitle.split(' ')[0]
-                  : isNafl
-                    ? t.naflNote
-                    : t.statuses.active}
-              </span>
-              <div>
-                <p className="font-display text-2xl font-extrabold leading-tight">
-                  {activePeriodTitle}
-                </p>
-                <p className="font-mono-num text-sm font-bold opacity-90">
-                  {isProhibited || isNafl
-                    ? `${t.hero.endsAt} ${formatTime(current.windowEnd, lang)}`
-                    : formatTime(waqtTimes[current.activeWaqt], lang)}
-                </p>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-2 gap-2">
-              {otherWaqts.map((w) => {
-                const eff = getEff(w);
-                const bs = statusBadgeStyle(eff);
-                return (
-                  <div
-                    key={w}
-                    className="flex flex-col justify-between rounded-[22px] p-3 m3-tonal-low"
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-display text-xs font-bold">
-                        {getWaqtLabel(w, schedule.isFriday, t.waqts, t.jumma)}
-                      </span>
-                      {eff ? (
-                        <span
-                          className="h-2.5 w-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: bs.bg }}
-                          title={t.statuses[eff]}
-                        />
-                      ) : null}
-                    </div>
-                    <span className="mt-1 font-mono-num text-xs font-bold m3-text-muted">
-                      {formatTime(waqtTimes[w], lang)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </article>
+            </article>
+          </div>
         </div>
       </section>
     </div>

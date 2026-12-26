@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -13,6 +14,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -57,6 +62,8 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -64,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -189,7 +197,8 @@ fun ExpressiveQiblaScreen(
             Text(
                 text = if (langBn) "কিবলা নির্ণয়" else "Qibla Finder",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
             )
             Text(
                 text = "$cityName · 21.4225° N, 39.8262° E",
@@ -270,6 +279,7 @@ fun ExpressiveQiblaScreen(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 14.dp, bottomEnd = 14.dp),
                 modifier = Modifier.weight(1f)
             ) {
@@ -284,6 +294,7 @@ fun ExpressiveQiblaScreen(
             }
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 30.dp, bottomEnd = 30.dp),
                 modifier = Modifier.weight(1f)
             ) {
@@ -314,9 +325,17 @@ fun ExpressiveQiblaScreen(
                     fontWeight = FontWeight.Bold
                 )
                 if (!hasSensor) {
+                    var lastTickStep by remember { mutableIntStateOf((manualHeading / 5f).toInt()) }
                     Slider(
                         value = manualHeading,
-                        onValueChange = { manualHeading = it },
+                        onValueChange = {
+                            manualHeading = it
+                            val step = (it / 5f).toInt()
+                            if (step != lastTickStep) {
+                                lastTickStep = step
+                                TawakkulHaptics.tick(view)
+                            }
+                        },
                         valueRange = 0f..360f
                     )
                 }
@@ -350,6 +369,8 @@ fun ExpressiveSettingsScreen(
     onCalcMethod: (CalcMethod) -> Unit,
     madhab: Madhab,
     onMadhab: (Madhab) -> Unit,
+    reminderEnabled: Boolean,
+    onReminderEnabled: (Boolean) -> Unit,
     reminderMinutes: Int,
     onReminderMinutes: (Int) -> Unit,
     alertMode: String,
@@ -390,6 +411,7 @@ fun ExpressiveSettingsScreen(
             text = if (langBn) "সেটিংস" else "Settings",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(top = 4.dp)
         )
 
@@ -745,7 +767,7 @@ fun ExpressiveSettingsScreen(
             }
         }
 
-        // CARD 4: Waqt-End Reminders & Distinct Notification Tones
+        // CARD 4: Optional Waqt-End Reminders (runs silent background service only when enabled)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(28.dp),
@@ -757,123 +779,172 @@ fun ExpressiveSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (langBn) "রিমাইন্ডার" else "Waqt-End Reminders",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = if (langBn) "${PrayerEngine.bnDigits(reminderMinutes.toString())}m" else "${reminderMinutes}m",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-
-                // 5-10-15-20-30 minute pills
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(5, 10, 15, 20, 30).forEach { mins ->
-                        val active = reminderMinutes == mins
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerLow
-                                )
-                                .noRippleClickable {
-                                    TawakkulHaptics.segment(view)
-                                    onReminderMinutes(mins)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (langBn) PrayerEngine.bnDigits(mins.toString()) else "$mins",
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = if (langBn) "ওয়াক্ত-শেষ রিমাইন্ডার" else "Waqt-End Reminders",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (reminderEnabled) {
+                                if (langBn) "সঠিক সময়ে অ্যালার্টের জন্য ব্যাকগ্রাউন্ডে চলছে"
+                                else "Running quietly in background for reliable alerts"
+                            } else {
+                                if (langBn) "ঐচ্ছিক · চালু করলে ব্যাকগ্রাউন্ডে সক্রিয় থাকবে"
+                                else "Optional · enables background reminder service"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (reminderEnabled) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
+                    Switch(
+                        checked = reminderEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled) TawakkulHaptics.confirm(view) else TawakkulHaptics.tick(view)
+                            onReminderEnabled(enabled)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    )
                 }
 
-                SegmentedPillTrack(
-                    options = listOf(
-                        "sound" to (if (langBn) "শব্দ" else "Sound"),
-                        "vibrate" to (if (langBn) "ভাইব্রেট" else "Vibrate"),
-                        "silent" to (if (langBn) "নীরব" else "Silent")
-                    ),
-                    selected = alertMode,
-                    onSelect = onAlertMode
-                )
-
-                // 2x2 Grid of genuinely distinct synthesized tone buttons
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    NotificationTonePlayer.tones.chunked(2).forEach { row ->
+                AnimatedVisibility(
+                    visible = reminderEnabled,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            row.forEach { tone ->
-                                val active = notificationTone == tone.id
+                            Text(
+                                text = if (langBn) "ওয়াক্ত শেষের আগে" else "Alert before waqt ends",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (langBn) "${PrayerEngine.bnDigits(reminderMinutes.toString())}m" else "${reminderMinutes}m",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        // 5-10-15-20-30 minute pills
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5, 10, 15, 20, 30).forEach { mins ->
+                                val active = reminderMinutes == mins
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(38.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(
-                                            if (active) MaterialTheme.colorScheme.primaryContainer
+                                            if (active) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.surfaceContainerLow
                                         )
                                         .noRippleClickable {
-                                            TawakkulHaptics.tick(view)
-                                            onNotificationTone(tone.id)
+                                            TawakkulHaptics.segment(view)
+                                            onReminderMinutes(mins)
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = tone.label,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = if (langBn) PrayerEngine.bnDigits(mins.toString()) else "$mins",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
-                                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary
                                         else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
                         }
-                    }
-                }
 
-                // Full-width Preview notification button (pushes real Android notification!)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .noRippleClickable {
-                            TawakkulHaptics.press(view)
-                            onPreviewNotification()
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.NotificationsActive,
-                        null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (langBn) "নোটিফিকেশন প্রিভিউ" else "Preview notification",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
+                        SegmentedPillTrack(
+                            options = listOf(
+                                "sound" to (if (langBn) "শব্দ" else "Sound"),
+                                "vibrate" to (if (langBn) "ভাইব্রেট" else "Vibrate"),
+                                "silent" to (if (langBn) "নীরব" else "Silent")
+                            ),
+                            selected = alertMode,
+                            onSelect = onAlertMode
+                        )
+
+                        // 2x2 Grid of genuinely distinct synthesized tone buttons
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NotificationTonePlayer.tones.chunked(2).forEach { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    row.forEach { tone ->
+                                        val active = notificationTone == tone.id
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(38.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    if (active) MaterialTheme.colorScheme.primaryContainer
+                                                    else MaterialTheme.colorScheme.surfaceContainerLow
+                                                )
+                                                .noRippleClickable {
+                                                    TawakkulHaptics.tick(view)
+                                                    onNotificationTone(tone.id)
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = tone.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                                else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Full-width Preview notification button (pushes real Android notification!)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .noRippleClickable {
+                                    TawakkulHaptics.press(view)
+                                    onPreviewNotification()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.NotificationsActive,
+                                null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (langBn) "নোটিফিকেশন প্রিভিউ" else "Preview notification",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                    }
                 }
             }
         }

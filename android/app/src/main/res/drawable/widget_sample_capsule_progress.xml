@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="10dp"
+    android:viewportWidth="120"
+    android:viewportHeight="10">
+    <!-- Inactive track -->
+    <path
+        android:fillColor="#38E1DFFF"
+        android:pathData="M5,2 L115,2 A3,3 0 0 1 118,5 A3,3 0 0 1 115,8 L5,8 A3,3 0 0 1 2,5 A3,3 0 0 1 5,2 Z" />
+    <!-- Active filled segment -->
+    <path
+        android:fillColor="#FFC0BEFF"
+        android:pathData="M5,2 L68,2 A3,3 0 0 1 71,5 A3,3 0 0 1 68,8 L5,8 A3,3 0 0 1 2,5 A3,3 0 0 1 5,2 Z" />
+    <!-- Subtle end pip -->
+    <path
+        android:fillColor="#FFC0BEFF"
+        android:pathData="M115,3.2 A1.8,1.8 0 1 1 114.99,3.2 Z" />
+</vector>

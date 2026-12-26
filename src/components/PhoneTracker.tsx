@@ -121,12 +121,16 @@ export function PhoneTracker({
     const rate = rawTotal === 0 ? 0 : Math.round((inTime / rawTotal) * 100);
 
     let streak = 0;
-    for (let i = 0; i < 60; i++) {
-      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-      const row = log[formatDateKey(d)] || {};
-      const ok = WAQT_ORDER.every((w) => row[w] === 'in_time' || row[w] === 'qaza');
-      if (ok) streak++;
-      else if (i > 0) break;
+    const todayKey = formatDateKey(now);
+    const todayHasMissed = WAQT_ORDER.some((w) => getEffective(todayKey, w, true) === 'missed');
+    if (!todayHasMissed) {
+      for (let i = 0; i < 60; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        const row = log[formatDateKey(d)] || {};
+        const ok = WAQT_ORDER.every((w) => row[w] === 'in_time' || row[w] === 'qaza');
+        if (ok) streak++;
+        else if (i > 0) break;
+      }
     }
 
     return { inTime, qaza, missed, total, rate, streak };

@@ -46,7 +46,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   madhab: 'hanafi',
   language: 'en',
   fontSize: 'standard',
-  reminderEnabled: true,
+  reminderEnabled: false,
   reminderMinutesBefore: 15,
   reminderMode: 'sound',
   notificationTone: 'chime',

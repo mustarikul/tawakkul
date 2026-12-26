@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <path
+        android:fillColor="#FFC0BEFF"
+        android:pathData="M22,2 A20,20 0 1 1 21.99,2 Z" />
+    <!-- Clean crescent moon glyph -->
+    <path
+        android:fillColor="#FF282661"
+        android:pathData="M27.6,25.2 A8,8 0 1 1 18.8,13.6 A6.4,6.4 0 1 0 27.6,25.2 Z" />
+</vector>

@@ -121,14 +121,20 @@ fun ExpressiveTrackerScreen(
 
     var streak = 0
     val calStreak = Calendar.getInstance().apply { timeInMillis = nowMs }
-    for (i in 0 until 60) {
-        val c = (calStreak.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -i) }
-        val key = sdfKey.format(c.time)
-        val ok = WaqtId.entries.all { w ->
-            val st = prayerLog["${key}_${w.name}"]
-            st == PrayerStatus.IN_TIME || st == PrayerStatus.QAZA
+    val todayKey = sdfKey.format(calStreak.time)
+    val todayHasMissed = WaqtId.entries.any { w ->
+        effectiveStatus(todayKey, w, isToday = true) == PrayerStatus.MISSED
+    }
+    if (!todayHasMissed) {
+        for (i in 0 until 60) {
+            val c = (calStreak.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -i) }
+            val key = sdfKey.format(c.time)
+            val ok = WaqtId.entries.all { w ->
+                val st = prayerLog["${key}_${w.name}"]
+                st == PrayerStatus.IN_TIME || st == PrayerStatus.QAZA
+            }
+            if (ok) streak++ else if (i > 0) break
         }
-        if (ok) streak++ else if (i > 0) break
     }
 
     val spin = rememberInfiniteTransition(label = "streak_spin")
@@ -149,7 +155,8 @@ fun ExpressiveTrackerScreen(
             Text(
                 text = if (langBn) "নামাজ ট্র্যাকার" else "Prayer Tracker",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
             )
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,

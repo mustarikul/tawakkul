@@ -8,6 +8,9 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = context.getSharedPreferences(QuickTrackerWidgetProvider.PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, false)) {
+            return
+        }
         val waqtName = intent.getStringExtra(EXTRA_WAQT_NAME) ?: "Prayer"
         val minutesBefore = intent.getIntExtra(EXTRA_MINUTES_BEFORE, 15)
         val alertMode = intent.getStringExtra(EXTRA_ALERT_MODE) ?: prefs.getString("alert_mode", "sound") ?: "sound"
@@ -21,6 +24,7 @@ class ReminderReceiver : BroadcastReceiver() {
             body = "Take a quiet moment to complete your prayer.",
             notificationId = waqtName.hashCode()
         )
+        ReminderScheduler.sync(context)
     }
 
     companion object {
@@ -46,6 +50,7 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_DATE_CHANGED -> {
                 WidgetScheduler.refreshAllAndSchedule(context)
+                ReminderScheduler.sync(context)
             }
         }
     }

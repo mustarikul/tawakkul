@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_qibla_desc"
     android:initialLayout="@layout/widget_qibla"
-    android:minWidth="130dp"
+    android:minWidth="110dp"
     android:minHeight="110dp"
     android:previewLayout="@layout/widget_preview_qibla"
     android:resizeMode="horizontal|vertical"

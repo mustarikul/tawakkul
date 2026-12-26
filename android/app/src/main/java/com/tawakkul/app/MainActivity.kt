@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -256,10 +257,12 @@ private fun TawakkulExpressiveApp() {
             }
         )
     }
+    var reminderEnabled by remember { mutableStateOf(prefs.getBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, false)) }
     var reminderMinutes by remember { mutableIntStateOf(prefs.getInt("rem_min", 15)) }
     var alertMode by remember { mutableStateOf(prefs.getString("alert_mode", "sound") ?: "sound") }
     var notificationTone by remember { mutableStateOf(prefs.getString("notif_tone", "chime") ?: "chime") }
     val respectRinger = prefs.getBoolean("respect_ringer", true)
+    var pendingEnableReminders by remember { mutableStateOf(false) }
 
     var updateState by remember { mutableStateOf(UpdateUiState.IDLE) }
     var updateTag by remember { mutableStateOf<String?>(null) }
@@ -362,6 +365,19 @@ private fun TawakkulExpressiveApp() {
             NotificationTonePlayer.playTone(context, notificationTone, alertMode, respectRinger)
             NotificationTonePlayer.postSystemNotification(context, pending.first, pending.second, 4042)
         }
+        if (pendingEnableReminders) {
+            pendingEnableReminders = false
+            if (granted) {
+                reminderEnabled = true
+                prefs.edit().putBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, true).apply()
+                ReminderScheduler.sync(context)
+            } else {
+                reminderEnabled = false
+                prefs.edit().putBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, false).apply()
+                ReminderScheduler.sync(context)
+                TawakkulHaptics.reject(view)
+            }
+        }
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -448,6 +464,10 @@ private fun TawakkulExpressiveApp() {
         syncWidgets(context)
     }
 
+    LaunchedEffect(reminderEnabled, reminderMinutes, alertMode, notificationTone, lat, lng, calcMethod, madhab, langBn) {
+        ReminderScheduler.sync(context)
+    }
+
     val setPrayerStatus: (String, WaqtId, PrayerStatus) -> Unit = { dateKey, waqt, status ->
         if (dateKey == schedule.dateKey && !PrayerEngine.isWaqtStarted(waqt, nowMs, schedule)) {
             TawakkulHaptics.reject(view)
@@ -488,20 +508,21 @@ private fun TawakkulExpressiveApp() {
             isProhibited = previewPhase == null && active.prohibited != null,
             langBn = langBn
         ) {
-            // Edge-to-edge Box so scrollable content flows visibly behind, around, and underneath the floating pill
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                AnimatedContent(
-                    targetState = tab,
+            // Edge-to-edge Box providing onBackground LocalContentColor so dark-mode text is ALWAYS crisp
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp),
-                    label = "expressive_tabs"
-                ) { currentTab ->
+                        .background(MaterialTheme.colorScheme.background)
+                ) {
+                    AnimatedContent(
+                        targetState = tab,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(horizontal = 16.dp),
+                        label = "expressive_tabs"
+                    ) { currentTab ->
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -603,6 +624,19 @@ private fun TawakkulExpressiveApp() {
                                     prefs.edit().putString("madhab", it.name).apply()
                                     TawakkulBackup.saveSnapshot(context, prefs)
                                     syncWidgets(context)
+                                },
+                                reminderEnabled = reminderEnabled,
+                                onReminderEnabled = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        pendingEnableReminders = true
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        reminderEnabled = enabled
+                                        prefs.edit().putBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, enabled).apply()
+                                        ReminderScheduler.sync(context)
+                                    }
                                 },
                                 reminderMinutes = reminderMinutes,
                                 onReminderMinutes = {
@@ -819,6 +853,7 @@ private fun TawakkulExpressiveApp() {
         }
     }
 }
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -870,7 +905,8 @@ private fun ExpressiveTodayScreen(
                 Text(
                     text = if (langBn) PrayerEngine.bnDigits(greg) else greg,
                     style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = if (langBn) PrayerEngine.bnDigits(hijri) else hijri,
@@ -892,7 +928,13 @@ private fun ExpressiveTodayScreen(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(Icons.Rounded.LocationOn, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                Text(cityName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(
+                    cityName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
             }
         }
 
