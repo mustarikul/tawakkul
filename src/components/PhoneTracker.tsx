@@ -9,6 +9,7 @@ import {
   formatNumber,
   getWaqtLabel,
   isWaqtEnded,
+  isWaqtStarted,
 } from '../lib/prayerEngine';
 import type {
   DailyPrayerSchedule,
@@ -46,6 +47,7 @@ export function PhoneTracker({
 
   const getEffective = useCallback(
     (dateKey: string, waqt: WaqtId, isToday: boolean): PrayerStatus | null => {
+      if (isToday && !isWaqtStarted(waqt, now, schedule)) return null;
       const val = log[dateKey]?.[waqt];
       if (val === 'in_time' || val === 'qaza' || val === 'missed') return val;
       if (val === 'blank') return null;
@@ -286,15 +288,19 @@ export function PhoneTracker({
         <div className="grid grid-cols-5 gap-1.5">
           {WAQT_ORDER.map((w, idx) => {
             const eff = getEffective(schedule.dateKey, w, true);
+            const locked = !isWaqtStarted(w, now, schedule);
             const isFirst = idx === 0;
             const isLast = idx === WAQT_ORDER.length - 1;
             return (
               <motion.button
                 key={w}
                 type="button"
-                whileTap={{ scale: 0.9 }}
+                whileTap={{ scale: locked ? 1 : 0.9 }}
                 {...makePressHandlers(schedule.dateKey, w, true)}
-                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 cursor-pointer select-none"
+                aria-disabled={locked}
+                className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 select-none ${
+                  locked ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'
+                }`}
                 style={{
                   borderTopLeftRadius: isFirst ? 20 : 10,
                   borderBottomLeftRadius: isFirst ? 20 : 10,
@@ -384,14 +390,18 @@ export function PhoneTracker({
               </span>
               {WAQT_ORDER.map((w) => {
                 const eff = getEffective(key, w, isToday);
+                const locked = isToday && !isWaqtStarted(w, now, schedule);
                 return (
                   <motion.button
                     key={w}
                     type="button"
-                    whileTap={{ scale: 0.85 }}
+                    whileTap={{ scale: locked ? 1 : 0.85 }}
                     {...makePressHandlers(key, w, isToday)}
+                    aria-disabled={locked}
                     aria-label={`${label} ${t.waqts[w]}`}
-                    className="h-8 w-full flex items-center justify-center cursor-pointer select-none"
+                    className={`h-8 w-full flex items-center justify-center select-none ${
+                      locked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
                     style={{
                       borderRadius: eff === 'in_time' ? '999px' : eff === 'qaza' ? '10px' : eff === 'missed' ? '6px' : '8px',
                       backgroundColor:

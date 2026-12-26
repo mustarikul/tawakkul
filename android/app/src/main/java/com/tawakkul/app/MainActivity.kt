@@ -65,7 +65,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -93,11 +92,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -448,23 +449,31 @@ private fun TawakkulExpressiveApp() {
     }
 
     val setPrayerStatus: (String, WaqtId, PrayerStatus) -> Unit = { dateKey, waqt, status ->
-        TawakkulHaptics.forStatus(view, status)
-        val key = "${dateKey}_${waqt.name}"
-        prayerLog[key] = status
-        clearedKeys.remove(key)
-        prefs.edit().putString("log_$key", status.displayEn).apply()
-        TawakkulBackup.saveSnapshot(context, prefs)
-        syncWidgets(context)
+        if (dateKey == schedule.dateKey && !PrayerEngine.isWaqtStarted(waqt, nowMs, schedule)) {
+            TawakkulHaptics.reject(view)
+        } else {
+            TawakkulHaptics.forStatus(view, status)
+            val key = "${dateKey}_${waqt.name}"
+            prayerLog[key] = status
+            clearedKeys.remove(key)
+            prefs.edit().putString("log_$key", status.displayEn).apply()
+            TawakkulBackup.saveSnapshot(context, prefs)
+            syncWidgets(context)
+        }
     }
 
     val clearPrayerStatus: (String, WaqtId) -> Unit = { dateKey, waqt ->
-        TawakkulHaptics.tick(view)
-        val key = "${dateKey}_${waqt.name}"
-        prayerLog.remove(key)
-        clearedKeys[key] = true
-        prefs.edit().putString("log_$key", TawakkulBackup.BLANK_SENTINEL).apply()
-        TawakkulBackup.saveSnapshot(context, prefs)
-        syncWidgets(context)
+        if (dateKey == schedule.dateKey && !PrayerEngine.isWaqtStarted(waqt, nowMs, schedule)) {
+            TawakkulHaptics.reject(view)
+        } else {
+            TawakkulHaptics.tick(view)
+            val key = "${dateKey}_${waqt.name}"
+            prayerLog.remove(key)
+            clearedKeys[key] = true
+            prefs.edit().putString("log_$key", TawakkulBackup.BLANK_SENTINEL).apply()
+            TawakkulBackup.saveSnapshot(context, prefs)
+            syncWidgets(context)
+        }
     }
 
     val baseDensity = LocalDensity.current
@@ -845,8 +854,10 @@ private fun ExpressiveTodayScreen(
         label = "hero_spin_deg"
     )
 
-    val activeWaqtTitle = PrayerEngine.waqtLabel(active.waqt, schedule.isFriday, langBn)
-    val nextWaqtTitle = PrayerEngine.waqtLabel(active.nextWaqt, schedule.isFriday, langBn)
+    val activeWaqtTitle = PrayerEngine.activePeriodLabel(active, schedule.isFriday, langBn)
+    val nextWaqtTitle = PrayerEngine.nextPeriodLabel(active, schedule.isFriday, langBn)
+    val isProhibited = active.prohibited != null
+    val isNafl = active.isNafl && !isProhibited
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Header Row matching Screenshot 1
@@ -924,7 +935,10 @@ private fun ExpressiveTodayScreen(
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
-                                text = (if (langBn) "শেষ " else "Ends ") + PrayerEngine.formatTimeLocalized(active.windowEnd, langBn),
+                                text = (when {
+                                    isNafl -> if (langBn) "ইশরাক ও চাশত · শেষ " else "Ishraq & Duha · Ends "
+                                    else -> if (langBn) "শেষ " else "Ends "
+                                }) + PrayerEngine.formatTimeLocalized(active.windowEnd, langBn),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                             )
@@ -1061,14 +1075,18 @@ private fun ExpressiveTodayScreen(
                         modifier = Modifier
                             .size(154.dp)
                             .noRippleClickable {
-                                val key = "${schedule.dateKey}_${active.waqt.name}"
-                                val cur = prayerLog[key]
-                                val next = when (cur) {
-                                    PrayerStatus.IN_TIME -> PrayerStatus.QAZA
-                                    PrayerStatus.QAZA -> PrayerStatus.MISSED
-                                    else -> PrayerStatus.IN_TIME
+                                if (isProhibited || isNafl) {
+                                    TawakkulHaptics.tick(view)
+                                } else {
+                                    val key = "${schedule.dateKey}_${active.waqt.name}"
+                                    val cur = prayerLog[key]
+                                    val next = when (cur) {
+                                        PrayerStatus.IN_TIME -> PrayerStatus.QAZA
+                                        PrayerStatus.QAZA -> PrayerStatus.MISSED
+                                        else -> PrayerStatus.IN_TIME
+                                    }
+                                    onSetStatus(active.waqt, next)
                                 }
-                                onSetStatus(active.waqt, next)
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1082,7 +1100,8 @@ private fun ExpressiveTodayScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = when {
-                                    active.prohibited != null -> if (langBn) "নিষিদ্ধ সময়" else "Prohibited"
+                                    isProhibited -> if (langBn) "নিষিদ্ধ সময়" else "Prohibited"
+                                    isNafl -> if (langBn) "নফল বাকি" else "Nafl remaining"
                                     else -> if (langBn) "বাকি সময়" else "Remaining in"
                                 },
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.84f),
@@ -1107,6 +1126,31 @@ private fun ExpressiveTodayScreen(
                         }
                     }
                 }
+                if (isProhibited) {
+                    val reasonText = when (active.prohibited) {
+                        ProhibitedReason.SUNRISE -> if (langBn) "সূর্যোদয়ের সময় ফরজ বা নফল নামাজ নিষিদ্ধ" else "Avoid prayer while the sun is rising"
+                        ProhibitedReason.ZAWAL -> if (langBn) "যাওয়ালের সময় নামাজ নিষিদ্ধ" else "Avoid prayer at solar zenith (Zawal)"
+                        ProhibitedReason.SUNSET -> if (langBn) "সূর্যাস্তের সময় নামাজ নিষিদ্ধ (আজকের আসর ব্যতীত)" else "Avoid new prayers while the sun is setting"
+                        null -> ""
+                    }
+                    if (reasonText.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = reasonText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -1118,7 +1162,7 @@ private fun ExpressiveTodayScreen(
                 bg = MaterialTheme.colorScheme.secondaryContainer,
                 fg = MaterialTheme.colorScheme.onSecondaryContainer,
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 16.dp, bottomEnd = 16.dp),
-                icon = { Icon(Icons.Rounded.WbTwilight, null, modifier = Modifier.size(20.dp)) },
+                icon = { SunriseGlyph(color = MaterialTheme.colorScheme.onSecondaryContainer) },
                 modifier = Modifier.weight(1f)
             )
             KeyTimeTile(
@@ -1127,7 +1171,7 @@ private fun ExpressiveTodayScreen(
                 bg = MaterialTheme.colorScheme.tertiaryContainer,
                 fg = MaterialTheme.colorScheme.onTertiaryContainer,
                 shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 32.dp, bottomEnd = 32.dp),
-                icon = { Icon(Icons.Rounded.WbTwilight, null, modifier = Modifier.size(20.dp)) },
+                icon = { SunsetGlyph(color = MaterialTheme.colorScheme.onTertiaryContainer) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -1164,12 +1208,13 @@ private fun ExpressiveTodayScreen(
             WaqtId.entries.forEachIndexed { idx, waqt ->
                 val isFirst = idx == 0
                 val isLast = idx == WaqtId.entries.lastIndex
-                val isCurrent = waqt == active.waqt
+                val isCurrent = !isNafl && !isProhibited && waqt == active.waqt
+                val started = PrayerEngine.isWaqtStarted(waqt, nowMs, schedule)
                 val isExpanded = expandedWaqt == waqt
                 val key = "${schedule.dateKey}_${waqt.name}"
                 val explicit = prayerLog[key]
                 val isCleared = clearedKeys[key] == true
-                val eff = explicit ?: if (isCleared) null else if (PrayerEngine.isWaqtEnded(waqt, nowMs, schedule)) PrayerStatus.MISSED else null
+                val eff = if (!started) null else explicit ?: if (isCleared) null else if (PrayerEngine.isWaqtEnded(waqt, nowMs, schedule)) PrayerStatus.MISSED else null
 
                 val shape = if (isExpanded) RoundedCornerShape(26.dp)
                 else RoundedCornerShape(
@@ -1258,49 +1303,72 @@ private fun ExpressiveTodayScreen(
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                PrayerStatus.entries.forEach { st ->
-                                    val selected = explicit == st
-                                    val bg by animateColorAsState(
-                                        if (selected) statusSolid(st, darkTheme) else statusContainer(st, darkTheme),
-                                        label = "st_bg"
+                            if (!started) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.AccessTime,
+                                        null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    val fg by animateColorAsState(
-                                        if (selected) statusOnSolid(st, darkTheme) else statusOnContainer(st, darkTheme),
-                                        label = "st_fg"
+                                    Text(
+                                        text = (if (langBn) "শুরু " else "Starts at ") + PrayerEngine.formatTimeLocalized(times[waqt] ?: 0L, langBn),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                                     )
-                                    val icon = when (st) {
-                                        PrayerStatus.IN_TIME -> Icons.Rounded.CheckCircle
-                                        PrayerStatus.QAZA -> Icons.Rounded.AccessTime
-                                        PrayerStatus.MISSED -> Icons.Rounded.Close
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(40.dp)
-                                            .clip(if (selected) RoundedCornerShape(14.dp) else CircleShape)
-                                            .background(bg)
-                                            .noRippleCombinedClickable(
-                                                onClick = { onSetStatus(waqt, st) },
-                                                onLongClick = { onClearStatus(waqt) }
-                                            ),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(icon, null, tint = fg, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = if (langBn) st.displayBn else st.displayEn,
-                                            color = fg,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    PrayerStatus.entries.forEach { st ->
+                                        val selected = explicit == st
+                                        val bg by animateColorAsState(
+                                            if (selected) statusSolid(st, darkTheme) else statusContainer(st, darkTheme),
+                                            label = "st_bg"
                                         )
+                                        val fg by animateColorAsState(
+                                            if (selected) statusOnSolid(st, darkTheme) else statusOnContainer(st, darkTheme),
+                                            label = "st_fg"
+                                        )
+                                        val icon = when (st) {
+                                            PrayerStatus.IN_TIME -> Icons.Rounded.CheckCircle
+                                            PrayerStatus.QAZA -> Icons.Rounded.AccessTime
+                                            PrayerStatus.MISSED -> Icons.Rounded.Close
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(40.dp)
+                                                .clip(if (selected) RoundedCornerShape(14.dp) else CircleShape)
+                                                .background(bg)
+                                                .noRippleCombinedClickable(
+                                                    onClick = { onSetStatus(waqt, st) },
+                                                    onLongClick = { onClearStatus(waqt) }
+                                                ),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(icon, null, tint = fg, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = if (langBn) st.displayBn else st.displayEn,
+                                                color = fg,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1338,5 +1406,69 @@ private fun KeyTimeTile(
             }
             icon()
         }
+    }
+}
+
+@Composable
+private fun SunriseGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 2.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Arrow pointing UP
+        drawLine(color, Offset(12f * u, 2f * u), Offset(12f * u, 9f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        val chevron = Path().apply {
+            moveTo(8f * u, 6f * u)
+            lineTo(12f * u, 2f * u)
+            lineTo(16f * u, 6f * u)
+        }
+        drawPath(chevron, color, style = stroke)
+        // Diagonal rays
+        drawLine(color, Offset(4.93f * u, 10.93f * u), Offset(6.34f * u, 12.34f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        drawLine(color, Offset(19.07f * u, 10.93f * u), Offset(17.66f * u, 12.34f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        // Half-sun dome resting on horizon
+        drawArc(
+            color = color,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(8f * u, 14f * u),
+            size = Size(8f * u, 8f * u),
+            style = stroke
+        )
+        // Horizon and ground lines
+        drawLine(color, Offset(2f * u, 18f * u), Offset(22f * u, 18f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        drawLine(color, Offset(6f * u, 22f * u), Offset(18f * u, 22f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun SunsetGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val u = size.minDimension / 24f
+        val stroke = Stroke(width = 2.0f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Arrow pointing DOWN
+        drawLine(color, Offset(12f * u, 2f * u), Offset(12f * u, 10f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        val chevron = Path().apply {
+            moveTo(8f * u, 6f * u)
+            lineTo(12f * u, 10f * u)
+            lineTo(16f * u, 6f * u)
+        }
+        drawPath(chevron, color, style = stroke)
+        // Diagonal rays
+        drawLine(color, Offset(4.93f * u, 10.93f * u), Offset(6.34f * u, 12.34f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        drawLine(color, Offset(19.07f * u, 10.93f * u), Offset(17.66f * u, 12.34f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        // Half-sun dome dipping below horizon
+        drawArc(
+            color = color,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(8f * u, 14f * u),
+            size = Size(8f * u, 8f * u),
+            style = stroke
+        )
+        // Horizon and ground lines
+        drawLine(color, Offset(2f * u, 18f * u), Offset(22f * u, 18f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+        drawLine(color, Offset(6f * u, 22f * u), Offset(18f * u, 22f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
     }
 }

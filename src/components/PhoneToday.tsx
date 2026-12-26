@@ -19,6 +19,7 @@ import {
   getSolarArcPosition,
   getWaqtLabel,
   isWaqtEnded,
+  isWaqtStarted,
 } from '../lib/prayerEngine';
 import type {
   CurrentWaqtInfo,
@@ -105,6 +106,7 @@ export function PhoneToday({
   };
 
   const getEffective = (waqt: WaqtId): PrayerStatus | null => {
+    if (!isWaqtStarted(waqt, now, schedule)) return null;
     const v = todayLog[waqt];
     if (v === 'in_time' || v === 'qaza' || v === 'missed') return v;
     if (v === 'blank') return null;
@@ -145,6 +147,10 @@ export function PhoneToday({
         lang={lang}
         t={t}
         onQuickLog={() => {
+          if (current.prohibited || current.isNafl) {
+            haptics.tick();
+            return;
+          }
           const cur = todayLog[current.activeWaqt];
           const next: PrayerStatus = cur === 'in_time' ? 'qaza' : cur === 'qaza' ? 'missed' : 'in_time';
           onSetStatus(schedule.dateKey, current.activeWaqt, next);
@@ -211,7 +217,8 @@ export function PhoneToday({
         {WAQT_ORDER.map((waqt, idx) => {
           const isFirst = idx === 0;
           const isLast = idx === WAQT_ORDER.length - 1;
-          const isCurrent = waqt === current.activeWaqt;
+          const isCurrent = !current.isNafl && !current.prohibited && waqt === current.activeWaqt;
+          const started = isWaqtStarted(waqt, now, schedule);
           const isExpanded = expandedWaqt === waqt;
           const status = getEffective(waqt);
           const StatusIcon = status ? STATUS_ICONS[status] : Clock3;
@@ -304,36 +311,45 @@ export function PhoneToday({
                     transition={M3_FAST_SPRING}
                     className="overflow-hidden"
                   >
-                    <div className="grid grid-cols-3 gap-1.5 px-3.5 pb-3.5">
-                      {(['in_time', 'qaza', 'missed'] as PrayerStatus[]).map((st) => {
-                        const selected = todayLog[waqt] === st;
-                        const Icon = STATUS_ICONS[st];
-                        const c = getStatusColors(st);
-                        return (
-                          <motion.button
-                            key={st}
-                            type="button"
-                            whileTap={{ scale: 0.92 }}
-                            animate={{ borderRadius: selected ? 14 : 999 }}
-                            transition={M3_FAST_SPRING}
-                            onClick={() => onSetStatus(schedule.dateKey, waqt, st)}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              onClearStatus(schedule.dateKey, waqt);
-                            }}
-                            className="flex h-10 items-center justify-center gap-1 px-2 text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                            style={
-                              selected
-                                ? { backgroundColor: c.solidBg, color: c.solidFg }
-                                : { backgroundColor: c.softBg, color: c.softFg }
-                            }
-                          >
-                            <Icon className="h-3.5 w-3.5 shrink-0" />
-                            <span>{t.statuses[st]}</span>
-                          </motion.button>
-                        );
-                      })}
-                    </div>
+                    {!started ? (
+                      <div className="flex items-center gap-2 px-4 pb-3.5 text-xs font-semibold opacity-70">
+                        <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="font-mono-num">
+                          {t.startsAt} {formatTime(waqtTimes[waqt], lang)}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-1.5 px-3.5 pb-3.5">
+                        {(['in_time', 'qaza', 'missed'] as PrayerStatus[]).map((st) => {
+                          const selected = todayLog[waqt] === st;
+                          const Icon = STATUS_ICONS[st];
+                          const c = getStatusColors(st);
+                          return (
+                            <motion.button
+                              key={st}
+                              type="button"
+                              whileTap={{ scale: 0.92 }}
+                              animate={{ borderRadius: selected ? 14 : 999 }}
+                              transition={M3_FAST_SPRING}
+                              onClick={() => onSetStatus(schedule.dateKey, waqt, st)}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                onClearStatus(schedule.dateKey, waqt);
+                              }}
+                              className="flex h-10 items-center justify-center gap-1 px-2 text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                              style={
+                                selected
+                                  ? { backgroundColor: c.solidBg, color: c.solidFg }
+                                  : { backgroundColor: c.softBg, color: c.softFg }
+                              }
+                            >
+                              <Icon className="h-3.5 w-3.5 shrink-0" />
+                              <span>{t.statuses[st]}</span>
+                            </motion.button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </motion.div>
                 ) : null}
               </AnimatePresence>

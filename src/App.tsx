@@ -14,9 +14,11 @@ import {
   calculateDailySchedule,
   formatDateKey,
   formatNumber,
+  formatTime,
   getCurrentWaqtInfo,
   getSceneDate,
   getWaqtLabel,
+  isWaqtStarted,
 } from './lib/prayerEngine';
 import { applyPaletteToRoot, resolveActivePalette } from './lib/themes';
 import type {
@@ -227,6 +229,12 @@ export default function App() {
 
   const setStatus = useCallback(
     (dateKey: string, waqt: WaqtId, status: PrayerStatus) => {
+      if (dateKey === baseSchedule.dateKey && !isWaqtStarted(waqt, effectiveNow, baseSchedule)) {
+        haptics.reject();
+        const name = getWaqtLabel(waqt, baseSchedule.isFriday, t.waqts, t.jumma);
+        notify(`${name} · ${t.startsAt} ${formatTime(baseSchedule[waqt], settings.language)}`);
+        return;
+      }
       haptics.forStatus(status);
       setPrayerLog((prev) => ({
         ...prev,
@@ -238,11 +246,17 @@ export default function App() {
       const name = getWaqtLabel(waqt, baseSchedule.isFriday, t.waqts, t.jumma);
       notify(`${name} · ${t.statuses[status]}`);
     },
-    [notify, t, baseSchedule.isFriday]
+    [notify, t, baseSchedule, effectiveNow, settings.language]
   );
 
   const clearStatus = useCallback(
     (dateKey: string, waqt: WaqtId) => {
+      if (dateKey === baseSchedule.dateKey && !isWaqtStarted(waqt, effectiveNow, baseSchedule)) {
+        haptics.reject();
+        const name = getWaqtLabel(waqt, baseSchedule.isFriday, t.waqts, t.jumma);
+        notify(`${name} · ${t.startsAt} ${formatTime(baseSchedule[waqt], settings.language)}`);
+        return;
+      }
       haptics.tick();
       setPrayerLog((prev) => ({
         ...prev,
@@ -257,7 +271,7 @@ export default function App() {
           : 'Left blank (excluded from stats)'
       );
     },
-    [notify, settings.language]
+    [notify, settings.language, baseSchedule, effectiveNow, t]
   );
 
   const exportBackup = useCallback(() => {

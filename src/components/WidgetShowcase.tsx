@@ -17,6 +17,7 @@ import {
   formatTime,
   getWaqtLabel,
   isWaqtEnded,
+  isWaqtStarted,
 } from '../lib/prayerEngine';
 import type {
   CurrentWaqtInfo,
@@ -111,6 +112,7 @@ export function WidgetShowcase({
   };
 
   const getEff = (w: WaqtId): PrayerStatus | null => {
+    if (!isWaqtStarted(w, now, schedule)) return null;
     const v = todayLog[w];
     if (v === 'in_time' || v === 'qaza' || v === 'missed') return v;
     if (v === 'blank') return null;
@@ -118,6 +120,19 @@ export function WidgetShowcase({
     return null;
   };
 
+  const isProhibited = Boolean(current.prohibited);
+  const isNafl = current.isNafl && !isProhibited;
+  const activePeriodTitle = isProhibited
+    ? current.prohibited === 'sunrise'
+      ? `${t.extras.sunrise} (${t.hero.prohibitedTitle.split(' ')[0]})`
+      : current.prohibited === 'zawal'
+        ? `${t.extras.zawal} (${t.hero.prohibitedTitle.split(' ')[0]})`
+        : `${t.extras.sunset} (${t.hero.prohibitedTitle.split(' ')[0]})`
+    : isNafl
+      ? t.nafl
+      : getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma);
+
+  const selectedStarted = isWaqtStarted(widgetSelectedWaqt, now, schedule);
   const selectedWaqtStatus = getEff(widgetSelectedWaqt);
   const otherWaqts = WAQT_ORDER.filter((w) => w !== current.activeWaqt);
 
@@ -132,8 +147,8 @@ export function WidgetShowcase({
             </h2>
             <p className="text-xs m3-text-muted">
               {current.prohibited
-                ? `${t.hero.prohibitedTitle} · Deep Burgundy`
-                : `${getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma)} · ${settings.colorSource === 'prayer_time' ? 'Prayer' : settings.colorSource === 'custom' ? settings.customPalette.replace('_', ' ') : 'System'}`}
+                ? `${activePeriodTitle} · Deep Burgundy`
+                : `${activePeriodTitle} · ${settings.colorSource === 'prayer_time' ? 'Prayer' : settings.colorSource === 'custom' ? settings.customPalette.replace('_', ' ') : 'System'}`}
             </p>
           </div>
 
@@ -243,7 +258,13 @@ export function WidgetShowcase({
                   </p>
                   <p className="font-mono-num text-[11px] font-semibold m3-text-muted truncate">
                     {formatTime(waqtTimes[widgetSelectedWaqt], lang)} ·{' '}
-                    {selectedWaqtStatus ? t.statuses[selectedWaqtStatus] : t.statuses.unmarked}
+                    {!selectedStarted
+                      ? lang === 'bn'
+                        ? 'এখনও শুরু হয়নি'
+                        : 'Starts later'
+                      : selectedWaqtStatus
+                        ? t.statuses[selectedWaqtStatus]
+                        : t.statuses.unmarked}
                   </p>
                 </div>
               </div>
@@ -366,7 +387,8 @@ export function WidgetShowcase({
                     key={act.id}
                     type="button"
                     layout
-                    whileTap={{ scale: 0.94 }}
+                    disabled={!selectedStarted}
+                    whileTap={{ scale: selectedStarted ? 0.94 : 1 }}
                     animate={{
                       flex: active ? 1.4 : 1,
                       borderTopLeftRadius: active ? 999 : isFirst ? 20 : 8,
@@ -376,7 +398,9 @@ export function WidgetShowcase({
                     }}
                     transition={M3_SPATIAL_SPRING}
                     onClick={() => onSetStatus(schedule.dateKey, widgetSelectedWaqt, act.id)}
-                    className="flex h-11 items-center justify-center gap-1.5 px-2.5 text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                    className={`flex h-11 items-center justify-center gap-1.5 px-2.5 text-xs font-extrabold whitespace-nowrap ${
+                      selectedStarted ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'
+                    }`}
                     style={{
                       backgroundColor: active ? act.solidBg : act.softBg,
                       color: active ? act.solidFg : act.softFg,
@@ -398,9 +422,10 @@ export function WidgetShowcase({
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-display text-xl font-extrabold leading-none">
-                  {getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma)}
+                  {activePeriodTitle}
                 </p>
                 <p className="mt-1 text-[11px] font-semibold opacity-75">
+                  {isNafl ? `${t.naflNote} · ` : ''}
                   {t.hero.endsAt} {formatTime(current.windowEnd, lang)}
                 </p>
               </div>
@@ -492,13 +517,21 @@ export function WidgetShowcase({
               className="lg:col-span-5 rounded-t-[32px] rounded-b-[18px] p-5 flex flex-col justify-between"
               style={{ backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }}
             >
-              <span className="text-[11px] font-bold opacity-85">{t.statuses.active}</span>
+              <span className="text-[11px] font-bold opacity-85">
+                {isProhibited
+                  ? t.hero.prohibitedTitle.split(' ')[0]
+                  : isNafl
+                    ? t.naflNote
+                    : t.statuses.active}
+              </span>
               <div>
                 <p className="font-display text-2xl font-extrabold leading-tight">
-                  {getWaqtLabel(current.activeWaqt, schedule.isFriday, t.waqts, t.jumma)}
+                  {activePeriodTitle}
                 </p>
                 <p className="font-mono-num text-sm font-bold opacity-90">
-                  {formatTime(waqtTimes[current.activeWaqt], lang)}
+                  {isProhibited || isNafl
+                    ? `${t.hero.endsAt} ${formatTime(current.windowEnd, lang)}`
+                    : formatTime(waqtTimes[current.activeWaqt], lang)}
                 </p>
               </div>
             </div>

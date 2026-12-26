@@ -2,5 +2,4 @@
 <full-backup-content>
     <include domain="sharedpref" path="tawakkul_prefs.xml" />
     <include domain="file" path="tawakkul_backup_v1.json" />
-    <exclude domain="cache" path="updates" />
 </full-backup-content>

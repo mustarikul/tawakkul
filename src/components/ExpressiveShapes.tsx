@@ -225,7 +225,16 @@ export function CelestialSunArcDial({
   onQuickLog: () => void;
 }) {
   const isProhibited = Boolean(current.prohibited);
-  const activeTitle = getWaqtLabel(current.activeWaqt, isFriday, t.waqts, t.jumma);
+  const isNafl = current.isNafl && !isProhibited;
+  const activeTitle = isProhibited
+    ? current.prohibited === 'sunrise'
+      ? `${t.extras.sunrise} (${t.hero.prohibitedTitle.split(' ')[0]})`
+      : current.prohibited === 'zawal'
+        ? `${t.extras.zawal} (${t.hero.prohibitedTitle.split(' ')[0]})`
+        : `${t.extras.sunset} (${t.hero.prohibitedTitle.split(' ')[0]})`
+    : isNafl
+      ? t.nafl
+      : getWaqtLabel(current.activeWaqt, isFriday, t.waqts, t.jumma);
   const nextTitle = getWaqtLabel(current.nextWaqt, isFriday, t.waqts, t.jumma);
 
   const scallopPath = useMemo(
@@ -286,6 +295,7 @@ export function CelestialSunArcDial({
               {activeTitle}
             </p>
             <p className="text-[11px] font-medium opacity-80">
+              {isNafl ? `${t.naflNote} · ` : ''}
               {t.hero.endsAt} {formatTime(current.windowEnd, lang)}
             </p>
           </div>
@@ -389,7 +399,7 @@ export function CelestialSunArcDial({
           transition={M3_SPATIAL_SPRING}
           onClick={onQuickLog}
           className="absolute flex h-[156px] w-[156px] items-center justify-center cursor-pointer"
-          aria-label={`${t.hero.markNow} ${activeTitle}`}
+          aria-label={isProhibited || isNafl ? activeTitle : `${t.hero.markNow} ${activeTitle}`}
         >
           <svg
             viewBox="0 0 200 200"
@@ -403,7 +413,11 @@ export function CelestialSunArcDial({
             style={{ color: 'var(--m3-on-primary)' }}
           >
             <span className="text-[10px] font-semibold tracking-wide opacity-85">
-              {isProhibited ? t.hero.prohibitedTitle.split(' ')[0] : t.hero.timeRemaining}
+              {isProhibited
+                ? t.hero.prohibitedTitle.split(' ')[0]
+                : isNafl
+                  ? t.nafl
+                  : t.hero.timeRemaining}
             </span>
             <span className="mt-0.5 font-display font-extrabold text-[26px] leading-none tabular-nums">
               {formatDurationHMS(current.remainingMs, lang)}

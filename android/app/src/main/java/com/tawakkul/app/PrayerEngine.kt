@@ -84,7 +84,8 @@ data class ActiveWaqtState(
     val progress: Float,
     val nextWaqt: WaqtId,
     val nextStart: Long,
-    val prohibited: ProhibitedReason?
+    val prohibited: ProhibitedReason?,
+    val isNafl: Boolean = false
 )
 
 object PrayerEngine {
@@ -255,22 +256,59 @@ object PrayerEngine {
         c.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
     }.getOrDefault(false)
 
+    fun prohibitedLabel(reason: ProhibitedReason, langBn: Boolean): String = when (reason) {
+        ProhibitedReason.SUNRISE -> if (langBn) "সূর্যোদয় (নিষিদ্ধ)" else "Sunrise (Prohibited)"
+        ProhibitedReason.ZAWAL -> if (langBn) "যাওয়াল (নিষিদ্ধ)" else "Zawal (Prohibited)"
+        ProhibitedReason.SUNSET -> if (langBn) "সূর্যাস্ত (নিষিদ্ধ)" else "Sunset (Prohibited)"
+    }
+
+    fun activePeriodLabel(a: ActiveWaqtState, isFriday: Boolean, langBn: Boolean): String = when {
+        a.prohibited != null -> prohibitedLabel(a.prohibited, langBn)
+        a.isNafl -> if (langBn) "নফল" else "Nafl"
+        else -> waqtLabel(a.waqt, isFriday, langBn)
+    }
+
+    fun nextPeriodLabel(a: ActiveWaqtState, isFriday: Boolean, langBn: Boolean): String = when {
+        a.prohibited == ProhibitedReason.SUNRISE -> if (langBn) "নফল (ইশরাক)" else "Nafl (Ishraq)"
+        a.prohibited == ProhibitedReason.ZAWAL -> waqtLabel(WaqtId.DHUHR, isFriday, langBn)
+        a.prohibited == ProhibitedReason.SUNSET -> waqtLabel(WaqtId.MAGHRIB, isFriday, langBn)
+        else -> waqtLabel(a.nextWaqt, isFriday, langBn)
+    }
+
     fun activeState(nowMs: Long, s: DailySchedule): ActiveWaqtState {
+        val sunriseEnd = s.sunrise + 15 * 60_000L
         val prohibited = when {
-            nowMs in s.sunrise until (s.sunrise + 15 * 60_000L) -> ProhibitedReason.SUNRISE
+            nowMs in s.sunrise until sunriseEnd -> ProhibitedReason.SUNRISE
             nowMs in s.zawalStart until s.dhuhr -> ProhibitedReason.ZAWAL
             nowMs in s.sunsetStart until s.maghrib -> ProhibitedReason.SUNSET
             else -> null
         }
 
+        // Prohibited windows carry their OWN dedicated start/end countdown timers & progress rings.
+        // After Fajr ends at Sunrise (and after Sunrise prohibited window ends), the period until Zawal/Dhuhr is Nafl.
+        val isNafl = prohibited == null && nowMs in sunriseEnd until s.zawalStart
+
         val (waqt, phase, start, end, next, nextStart) = when {
-            nowMs in s.fajr until s.sunrise -> Tuple6(WaqtId.FAJR, "fajr", s.fajr, s.sunrise, WaqtId.DHUHR, s.dhuhr)
-            nowMs in s.sunrise until s.dhuhr -> Tuple6(WaqtId.FAJR, "sunrise", s.sunrise, s.dhuhr, WaqtId.DHUHR, s.dhuhr)
-            nowMs in s.dhuhr until s.asr -> Tuple6(WaqtId.DHUHR, "dhuhr", s.dhuhr, s.asr, WaqtId.ASR, s.asr)
-            nowMs in s.asr until s.maghrib -> Tuple6(WaqtId.ASR, "asr", s.asr, s.maghrib, WaqtId.MAGHRIB, s.maghrib)
-            nowMs in s.maghrib until s.isha -> Tuple6(WaqtId.MAGHRIB, "maghrib", s.maghrib, s.isha, WaqtId.ISHA, s.isha)
-            nowMs >= s.isha -> Tuple6(WaqtId.ISHA, "isha", s.isha, s.nextFajr, WaqtId.FAJR, s.nextFajr)
-            else -> Tuple6(WaqtId.ISHA, "night", s.isha - 86_400_000L, s.fajr, WaqtId.FAJR, s.fajr)
+            prohibited == ProhibitedReason.SUNRISE ->
+                Tuple6(WaqtId.DHUHR, "sunrise", s.sunrise, sunriseEnd, WaqtId.DHUHR, s.dhuhr)
+            prohibited == ProhibitedReason.ZAWAL ->
+                Tuple6(WaqtId.DHUHR, "dhuhr", s.zawalStart, s.dhuhr, WaqtId.DHUHR, s.dhuhr)
+            prohibited == ProhibitedReason.SUNSET ->
+                Tuple6(WaqtId.MAGHRIB, "asr", s.sunsetStart, s.maghrib, WaqtId.MAGHRIB, s.maghrib)
+            nowMs in s.fajr until s.sunrise ->
+                Tuple6(WaqtId.FAJR, "fajr", s.fajr, s.sunrise, WaqtId.DHUHR, s.dhuhr)
+            nowMs in sunriseEnd until s.zawalStart ->
+                Tuple6(WaqtId.DHUHR, "sunrise", sunriseEnd, s.zawalStart, WaqtId.DHUHR, s.dhuhr)
+            nowMs in s.dhuhr until s.asr ->
+                Tuple6(WaqtId.DHUHR, "dhuhr", s.dhuhr, s.asr, WaqtId.ASR, s.asr)
+            nowMs in s.asr until s.sunsetStart ->
+                Tuple6(WaqtId.ASR, "asr", s.asr, s.sunsetStart, WaqtId.MAGHRIB, s.maghrib)
+            nowMs in s.maghrib until s.isha ->
+                Tuple6(WaqtId.MAGHRIB, "maghrib", s.maghrib, s.isha, WaqtId.ISHA, s.isha)
+            nowMs >= s.isha ->
+                Tuple6(WaqtId.ISHA, "isha", s.isha, s.nextFajr, WaqtId.FAJR, s.nextFajr)
+            else ->
+                Tuple6(WaqtId.ISHA, "night", s.isha - 86_400_000L, s.fajr, WaqtId.FAJR, s.fajr)
         }
 
         val total = (end - start).coerceAtLeast(1L).toDouble()
@@ -286,7 +324,8 @@ object PrayerEngine {
             progress = (elapsed / total).toFloat().coerceIn(0f, 1f),
             nextWaqt = next,
             nextStart = nextStart,
-            prohibited = prohibited
+            prohibited = prohibited,
+            isNafl = isNafl
         )
     }
 
@@ -314,6 +353,14 @@ object PrayerEngine {
         val m = (sec % 3600L) / 60L
         val s = sec % 60L
         return String.format(Locale.US, "%02d:%02d:%02d", h, m, s)
+    }
+
+    fun isWaqtStarted(waqt: WaqtId, nowMs: Long, s: DailySchedule): Boolean = when (waqt) {
+        WaqtId.FAJR -> nowMs >= s.fajr
+        WaqtId.DHUHR -> nowMs >= s.dhuhr
+        WaqtId.ASR -> nowMs >= s.asr
+        WaqtId.MAGHRIB -> nowMs >= s.maghrib
+        WaqtId.ISHA -> nowMs >= s.isha
     }
 
     fun isWaqtEnded(waqt: WaqtId, nowMs: Long, s: DailySchedule): Boolean = when (waqt) {

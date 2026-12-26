@@ -274,7 +274,7 @@ export function getCurrentWaqtInfo(
 
   if (forceProhibited && !prohibited) {
     prohibited = 'zawal';
-    prohibitedEndsAt = new Date(t + 10 * 60_000);
+    prohibitedEndsAt = new Date(t + 7 * 60_000);
   }
 
   let activeWaqt: WaqtId = 'isha';
@@ -283,19 +283,43 @@ export function getCurrentWaqtInfo(
   let windowEnd = schedule.nextFajr;
   let nextWaqt: WaqtId = 'fajr';
   let nextWaqtStart = schedule.nextFajr;
+  let isNafl = false;
 
-  if (t >= fajr && t < sunrise) {
+  if (prohibited === 'sunrise') {
+    activeWaqt = 'dhuhr';
+    phase = 'sunrise';
+    windowStart = schedule.sunrise;
+    windowEnd = new Date(sunriseEnd);
+    nextWaqt = 'dhuhr';
+    nextWaqtStart = schedule.dhuhr;
+  } else if (prohibited === 'zawal') {
+    activeWaqt = 'dhuhr';
+    phase = 'dhuhr';
+    windowStart = forceProhibited && !(t >= zawalStart && t < dhuhr) ? new Date(t - 3 * 60_000) : schedule.zawalStart;
+    windowEnd = prohibitedEndsAt || schedule.dhuhr;
+    nextWaqt = 'dhuhr';
+    nextWaqtStart = schedule.dhuhr;
+  } else if (prohibited === 'sunset') {
+    activeWaqt = 'maghrib';
+    phase = 'asr';
+    windowStart = schedule.sunsetStart;
+    windowEnd = schedule.maghrib;
+    nextWaqt = 'maghrib';
+    nextWaqtStart = schedule.maghrib;
+  } else if (t >= fajr && t < sunrise) {
     activeWaqt = 'fajr';
     phase = 'fajr';
     windowStart = schedule.fajr;
     windowEnd = schedule.sunrise;
     nextWaqt = 'dhuhr';
     nextWaqtStart = schedule.dhuhr;
-  } else if (t >= sunrise && t < dhuhr) {
-    activeWaqt = 'fajr';
+  } else if (t >= sunriseEnd && t < zawalStart) {
+    // After Fajr ends and sunrise prohibited window passes, the period until Zawal/Dhuhr is Nafl (Ishraq & Duha)
+    isNafl = true;
+    activeWaqt = 'dhuhr';
     phase = 'sunrise';
-    windowStart = schedule.sunrise;
-    windowEnd = schedule.dhuhr;
+    windowStart = new Date(sunriseEnd);
+    windowEnd = schedule.zawalStart;
     nextWaqt = 'dhuhr';
     nextWaqtStart = schedule.dhuhr;
   } else if (t >= dhuhr && t < asr) {
@@ -305,11 +329,11 @@ export function getCurrentWaqtInfo(
     windowEnd = schedule.asr;
     nextWaqt = 'asr';
     nextWaqtStart = schedule.asr;
-  } else if (t >= asr && t < maghrib) {
+  } else if (t >= asr && t < sunsetStart) {
     activeWaqt = 'asr';
     phase = 'asr';
     windowStart = schedule.asr;
-    windowEnd = schedule.maghrib;
+    windowEnd = schedule.sunsetStart;
     nextWaqt = 'maghrib';
     nextWaqtStart = schedule.maghrib;
   } else if (t >= maghrib && t < isha) {
@@ -354,7 +378,24 @@ export function getCurrentWaqtInfo(
     nextWaqtStart,
     prohibited,
     prohibitedEndsAt,
+    isNafl,
   };
+}
+
+export function isWaqtStarted(waqt: WaqtId, now: Date, schedule: DailyPrayerSchedule): boolean {
+  const t = now.getTime();
+  switch (waqt) {
+    case 'fajr':
+      return t >= schedule.fajr.getTime();
+    case 'dhuhr':
+      return t >= schedule.dhuhr.getTime();
+    case 'asr':
+      return t >= schedule.asr.getTime();
+    case 'maghrib':
+      return t >= schedule.maghrib.getTime();
+    case 'isha':
+      return t >= schedule.isha.getTime();
+  }
 }
 
 export function isWaqtEnded(waqt: WaqtId, now: Date, schedule: DailyPrayerSchedule): boolean {

@@ -12,6 +12,9 @@ export interface TranslationPack {
   waqts: Record<WaqtId, string>;
   jumma: string;
   jummaNote: string;
+  nafl: string;
+  naflNote: string;
+  startsAt: string;
   extras: {
     sunrise: string;
     sunset: string;
@@ -155,6 +158,9 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
     },
     jumma: 'Jumma',
     jummaNote: 'Congregation · After Zawal until Asr',
+    nafl: 'Nafl',
+    naflNote: 'Ishraq & Duha',
+    startsAt: 'Starts',
     extras: {
       sunrise: 'Sunrise',
       sunset: 'Sunset',
@@ -296,6 +302,9 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
     },
     jumma: 'জুমুআ',
     jummaNote: 'জুমুআ · যাওয়ালের পর থেকে আসর',
+    nafl: 'নফল',
+    naflNote: 'ইশরাক ও চাশত',
+    startsAt: 'শুরু',
     extras: {
       sunrise: 'সূর্যোদয়',
       sunset: 'সূর্যাস্ত',

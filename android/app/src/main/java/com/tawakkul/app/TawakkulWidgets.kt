@@ -421,12 +421,17 @@ class QuickTrackerWidgetProvider : AppWidgetProvider() {
         when (intent.action) {
             ACTION_MARK_PRAYER -> {
                 val status = intent.getStringExtra(EXTRA_STATUS) ?: return
-                val waqt = intent.getStringExtra(EXTRA_WAQT) ?: return
+                val waqtName = intent.getStringExtra(EXTRA_WAQT) ?: return
                 val state = loadWidgetState(context)
+                val waqtEnum = WaqtId.entries.firstOrNull { it.name == waqtName } ?: return
+                if (!PrayerEngine.isWaqtStarted(waqtEnum, System.currentTimeMillis(), state.schedule)) {
+                    return
+                }
                 prefs.edit()
-                    .putString("log_${state.schedule.dateKey}_$waqt", status)
-                    .putString("status_$waqt", status)
+                    .putString("log_${state.schedule.dateKey}_$waqtName", status)
+                    .putString("status_$waqtName", status)
                     .apply()
+                TawakkulBackup.saveSnapshot(context, prefs)
             }
             ACTION_SELECT_WAQT -> {
                 val waqt = intent.getStringExtra(EXTRA_WAQT) ?: return
@@ -476,8 +481,12 @@ class QuickTrackerWidgetProvider : AppWidgetProvider() {
 
             val waqtTitle = PrayerEngine.waqtLabel(selectedWaqt, state.schedule.isFriday, langBn)
             val timeText = PrayerEngine.formatTimeLocalized(waqtStartMs(state.schedule, selectedWaqt), langBn)
-            val statusText = selectedStatus?.let { if (langBn) it.displayBn else it.displayEn }
-                ?: if (langBn) "অচিহ্নিত" else "Unmarked"
+            val selectedStarted = PrayerEngine.isWaqtStarted(selectedWaqt, nowMs, state.schedule)
+            val statusText = when {
+                !selectedStarted -> if (langBn) "এখনও শুরু হয়নি" else "Starts later"
+                selectedStatus != null -> if (langBn) selectedStatus.displayBn else selectedStatus.displayEn
+                else -> if (langBn) "অচিহ্নিত" else "Unmarked"
+            }
             setTextViewText(R.id.qt_title, waqtTitle)
             setTextColor(R.id.qt_title, c.onSurface.toArgb())
             setTextViewText(R.id.qt_subtitle, "$timeText · $statusText")
@@ -548,9 +557,17 @@ class QuickTrackerWidgetProvider : AppWidgetProvider() {
             )
             actions.forEachIndexed { idx, (st, btnId, refs) ->
                 val (bgId, iconId, lblId) = refs
-                val isActive = selectedStatus == st
-                val bgColor = if (isActive) statusSolid(st, state.isDark).toArgb() else statusContainer(st, state.isDark).toArgb()
-                val fgColor = if (isActive) statusOnSolid(st, state.isDark).toArgb() else statusOnContainer(st, state.isDark).toArgb()
+                val isActive = selectedStarted && selectedStatus == st
+                val bgColor = when {
+                    !selectedStarted -> withAlpha(c.surfaceContainerLow.toArgb(), 0.7f)
+                    isActive -> statusSolid(st, state.isDark).toArgb()
+                    else -> statusContainer(st, state.isDark).toArgb()
+                }
+                val fgColor = when {
+                    !selectedStarted -> withAlpha(c.onSurfaceVariant.toArgb(), 0.45f)
+                    isActive -> statusOnSolid(st, state.isDark).toArgb()
+                    else -> statusOnContainer(st, state.isDark).toArgb()
+                }
                 val shapeRes = when {
                     isActive -> R.drawable.widget_shape_pill
                     idx == 0 -> R.drawable.widget_shape_act_left
@@ -562,7 +579,11 @@ class QuickTrackerWidgetProvider : AppWidgetProvider() {
                 setImageViewBitmap(iconId, WidgetArt.actionGlyph(40, st, fgColor))
                 setTextViewText(lblId, if (langBn) st.displayBn else st.displayEn)
                 setTextColor(lblId, fgColor)
-                setOnClickPendingIntent(btnId, buildActionIntent(context, selectedWaqt.name, st.displayEn, 1 + idx))
+                if (selectedStarted) {
+                    setOnClickPendingIntent(btnId, buildActionIntent(context, selectedWaqt.name, st.displayEn, 1 + idx))
+                } else {
+                    setOnClickPendingIntent(btnId, openAppIntent(context))
+                }
             }
         }
         manager.updateAppWidget(appWidgetId, views)
@@ -617,7 +638,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
             setInt(R.id.cd_bg, "setColorFilter", c.primaryContainer.toArgb())
             setOnClickPendingIntent(R.id.cd_bg, openAppIntent(context))
 
-            setTextViewText(R.id.countdown_waqt_name, PrayerEngine.waqtLabel(a.waqt, s.isFriday, langBn))
+            setTextViewText(R.id.countdown_waqt_name, PrayerEngine.activePeriodLabel(a, s.isFriday, langBn))
             setTextColor(R.id.countdown_waqt_name, c.onPrimaryContainer.toArgb())
 
             val endsPrefix = if (langBn) "শেষ " else "Ends "
@@ -688,17 +709,31 @@ class TimetableWidgetProvider : AppWidgetProvider() {
             setOnClickPendingIntent(R.id.tt_bg, openAppIntent(context))
             setOnClickPendingIntent(R.id.tt_hero_bg, openAppIntent(context))
 
-            setTextViewText(R.id.tt_active_tag, if (langBn) "চলমান" else "Active")
+            setTextViewText(
+                R.id.tt_active_tag,
+                when {
+                    a.prohibited != null -> if (langBn) "নিষিদ্ধ" else "Prohibited"
+                    a.isNafl -> if (langBn) "ইশরাক ও চাশত" else "Ishraq & Duha"
+                    else -> if (langBn) "চলমান" else "Active"
+                }
+            )
             setTextColor(R.id.tt_active_tag, withAlpha(c.onPrimary.toArgb(), 0.85f))
 
             val hijriStr = "${s.hijriDay} ${PrayerEngine.hijriMonthsEn[s.hijriMonth].take(6)}"
             setTextViewText(R.id.tt_hijri, if (langBn) PrayerEngine.bnDigits(hijriStr) else hijriStr)
             setTextColor(R.id.tt_hijri, withAlpha(c.onPrimary.toArgb(), 0.72f))
 
-            setTextViewText(R.id.tt_active_name, PrayerEngine.waqtLabel(a.waqt, s.isFriday, langBn))
+            setTextViewText(R.id.tt_active_name, PrayerEngine.activePeriodLabel(a, s.isFriday, langBn))
             setTextColor(R.id.tt_active_name, c.onPrimary.toArgb())
 
-            setTextViewText(R.id.tt_active_time, PrayerEngine.formatTimeLocalized(waqtStartMs(s, a.waqt), langBn))
+            setTextViewText(
+                R.id.tt_active_time,
+                if (a.prohibited != null || a.isNafl) {
+                    (if (langBn) "শেষ " else "Ends ") + PrayerEngine.formatTimeLocalized(a.windowEnd, langBn)
+                } else {
+                    PrayerEngine.formatTimeLocalized(waqtStartMs(s, a.waqt), langBn)
+                }
+            )
             setTextColor(R.id.tt_active_time, withAlpha(c.onPrimary.toArgb(), 0.92f))
 
             others.take(4).forEachIndexed { idx, w ->

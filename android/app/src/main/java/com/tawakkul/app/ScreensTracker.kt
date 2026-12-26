@@ -382,6 +382,7 @@ fun ExpressiveTrackerScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WaqtId.entries.forEachIndexed { idx, w ->
                         val eff = effectiveStatus(schedule.dateKey, w, isToday = true)
+                        val locked = !PrayerEngine.isWaqtStarted(w, nowMs, schedule)
                         val isFirst = idx == 0
                         val isLast = idx == WaqtId.entries.lastIndex
                         val tileShape = RoundedCornerShape(
@@ -390,8 +391,10 @@ fun ExpressiveTrackerScreen(
                             topEnd = if (isLast) 20.dp else 10.dp,
                             bottomEnd = if (isLast) 20.dp else 10.dp
                         )
-                        val bg = eff?.let { statusContainer(it, darkTheme) } ?: MaterialTheme.colorScheme.surface
-                        val fg = eff?.let { statusOnContainer(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurface
+                        val bg = if (locked) MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+                        else eff?.let { statusContainer(it, darkTheme) } ?: MaterialTheme.colorScheme.surface
+                        val fg = if (locked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        else eff?.let { statusOnContainer(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurface
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -399,6 +402,10 @@ fun ExpressiveTrackerScreen(
                                 .background(bg)
                                 .noRippleCombinedClickable(
                                     onClick = {
+                                        if (locked) {
+                                            TawakkulHaptics.reject(view)
+                                            return@noRippleCombinedClickable
+                                        }
                                         val next = when (eff) {
                                             PrayerStatus.IN_TIME -> PrayerStatus.QAZA
                                             PrayerStatus.QAZA -> PrayerStatus.MISSED
@@ -408,6 +415,10 @@ fun ExpressiveTrackerScreen(
                                         onSetStatus(schedule.dateKey, w, next)
                                     },
                                     onLongClick = {
+                                        if (locked) {
+                                            TawakkulHaptics.reject(view)
+                                            return@noRippleCombinedClickable
+                                        }
                                         TawakkulHaptics.tick(view)
                                         onClearStatus(schedule.dateKey, w)
                                     }
@@ -479,14 +490,17 @@ fun ExpressiveTrackerScreen(
                         )
                         WaqtId.entries.forEach { w ->
                             val eff = effectiveStatus(dateKey, w, isToday)
+                            val locked = isToday && !PrayerEngine.isWaqtStarted(w, nowMs, schedule)
                             val cellShape = when (eff) {
                                 PrayerStatus.IN_TIME -> CircleShape
                                 PrayerStatus.QAZA -> RoundedCornerShape(10.dp)
                                 PrayerStatus.MISSED -> RoundedCornerShape(6.dp)
                                 null -> RoundedCornerShape(8.dp)
                             }
-                            val cellBg = eff?.let { statusSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
-                            val cellFg = eff?.let { statusOnSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurfaceVariant
+                            val cellBg = if (locked) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.28f)
+                            else eff?.let { statusSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+                            val cellFg = if (locked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                            else eff?.let { statusOnSolid(it, darkTheme) } ?: MaterialTheme.colorScheme.onSurfaceVariant
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -495,6 +509,10 @@ fun ExpressiveTrackerScreen(
                                     .background(cellBg)
                                     .noRippleCombinedClickable(
                                         onClick = {
+                                            if (locked) {
+                                                TawakkulHaptics.reject(view)
+                                                return@noRippleCombinedClickable
+                                            }
                                             val next = when (eff) {
                                                 PrayerStatus.IN_TIME -> PrayerStatus.QAZA
                                                 PrayerStatus.QAZA -> PrayerStatus.MISSED
@@ -504,6 +522,10 @@ fun ExpressiveTrackerScreen(
                                             onSetStatus(dateKey, w, next)
                                         },
                                         onLongClick = {
+                                            if (locked) {
+                                                TawakkulHaptics.reject(view)
+                                                return@noRippleCombinedClickable
+                                            }
                                             TawakkulHaptics.tick(view)
                                             onClearStatus(dateKey, w)
                                         }
@@ -514,7 +536,7 @@ fun ExpressiveTrackerScreen(
                                     PrayerStatus.IN_TIME -> Icon(Icons.Rounded.Check, null, tint = cellFg, modifier = Modifier.size(16.dp))
                                     PrayerStatus.QAZA -> Icon(Icons.Rounded.AccessTime, null, tint = cellFg, modifier = Modifier.size(14.dp))
                                     PrayerStatus.MISSED -> Icon(Icons.Rounded.Close, null, tint = cellFg, modifier = Modifier.size(16.dp))
-                                    null -> Box(Modifier.size(5.dp).clip(CircleShape).background(cellFg.copy(alpha = 0.4f)))
+                                    null -> Box(Modifier.size(if (locked) 4.dp else 5.dp).clip(CircleShape).background(cellFg.copy(alpha = if (locked) 0.3f else 0.4f)))
                                 }
                             }
                         }

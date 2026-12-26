@@ -120,6 +120,7 @@ export interface CurrentWaqtInfo {
   nextWaqtStart: Date;
   prohibited: ProhibitedReason;
   prohibitedEndsAt: Date | null;
+  isNafl: boolean;
 }
 
 export type PrayerLog = Record<string, Partial<Record<WaqtId, PrayerStatus | 'blank'>>>;
