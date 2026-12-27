@@ -94,6 +94,14 @@ object PrayerEngine {
     private const val KAABA_LAT = 21.422487
     private const val KAABA_LNG = 39.826206
 
+    private val BN_DIGITS = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+    private val DATE_KEY_FMT = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    }
+    private val TIME_FMT = object : ThreadLocal<SimpleDateFormat>() {
+        override fun initialValue(): SimpleDateFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+    }
+
     val hijriMonthsEn = listOf(
         "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani",
         "Jumada al-Ula", "Jumada al-Thani", "Rajab", "Sha'ban",
@@ -218,7 +226,7 @@ object PrayerEngine {
         val nextFajr = toMillis(tomorrow, sunAngleTime(jdNext, lat, method.fajrAngle, 5.0 / 24.0, true) + tzDiff)
 
         val (hDay, hMonth, hYear) = gregorianToHijri(cal)
-        val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMs))
+        val dateKey = DATE_KEY_FMT.get()!!.format(Date(nowMs))
 
         return DailySchedule(
             dateKey = dateKey,
@@ -251,7 +259,7 @@ object PrayerEngine {
 
     /** Returns true if a yyyy-MM-dd key falls on a Friday. */
     fun isDateKeyFriday(dateKey: String): Boolean = runCatching {
-        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateKey) ?: return false
+        val parsed = DATE_KEY_FMT.get()!!.parse(dateKey) ?: return false
         val c = Calendar.getInstance().apply { time = parsed }
         c.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
     }.getOrDefault(false)
@@ -345,7 +353,7 @@ object PrayerEngine {
     }
 
     fun formatTime(ms: Long): String =
-        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+        TIME_FMT.get()!!.format(Date(ms))
 
     fun formatHms(ms: Long): String {
         val sec = (ms / 1000L).coerceAtLeast(0L)
@@ -413,9 +421,8 @@ object PrayerEngine {
     }
 
     fun bnDigits(text: String): String {
-        val map = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
         return buildString(text.length) {
-            for (ch in text) append(if (ch in '0'..'9') map[ch - '0'] else ch)
+            for (ch in text) append(if (ch in '0'..'9') BN_DIGITS[ch - '0'] else ch)
         }
     }
 

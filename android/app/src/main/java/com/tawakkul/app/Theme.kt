@@ -11,6 +11,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -383,16 +384,19 @@ fun TawakkulTheme(
 ) {
     val context = LocalContext.current
 
-    val colorScheme = when {
-        isProhibited -> ProhibitedTokens.toColorScheme(darkTheme)
-        colorSource == ColorSource.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        else -> resolveWidgetColors(colorSource, customPalette, prayerPhase, isProhibited = false, isDark = darkTheme)
+    val colorScheme = remember(darkTheme, colorSource, customPalette, prayerPhase, isProhibited) {
+        when {
+            isProhibited -> ProhibitedTokens.toColorScheme(darkTheme)
+            colorSource == ColorSource.SYSTEM && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            else -> resolveWidgetColors(colorSource, customPalette, prayerPhase, isProhibited = false, isDark = darkTheme)
+        }
     }
+    val typography = remember(langBn) { tawakkulTypography(langBn) }
 
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        typography = tawakkulTypography(langBn),
+        typography = typography,
         motionScheme = MotionScheme.expressive(),
         content = content
     )

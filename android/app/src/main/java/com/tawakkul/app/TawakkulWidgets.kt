@@ -143,33 +143,27 @@ private fun loadWidgetState(context: Context): WidgetState {
 }
 
 private object WidgetFonts {
-    fun display(context: Context, langBn: Boolean): Typeface = runCatching {
-        ResourcesCompat.getFont(
-            context,
-            if (langBn) R.font.noto_sans_bengali_bold else R.font.bricolage_grotesque_extrabold
-        )
-    }.getOrNull() ?: Typeface.create("sans-serif", Typeface.BOLD)
+    private val cache = java.util.concurrent.ConcurrentHashMap<Int, Typeface>()
 
-    fun displayBold(context: Context, langBn: Boolean): Typeface = runCatching {
-        ResourcesCompat.getFont(
-            context,
-            if (langBn) R.font.noto_sans_bengali_bold else R.font.bricolage_grotesque_bold
-        )
-    }.getOrNull() ?: Typeface.create("sans-serif", Typeface.BOLD)
+    private fun load(context: Context, resId: Int): Typeface {
+        cache[resId]?.let { return it }
+        val tf = runCatching { ResourcesCompat.getFont(context, resId) }.getOrNull()
+            ?: Typeface.create("sans-serif", Typeface.BOLD)
+        cache[resId] = tf
+        return tf
+    }
 
-    fun bodyBold(context: Context, langBn: Boolean): Typeface = runCatching {
-        ResourcesCompat.getFont(
-            context,
-            if (langBn) R.font.noto_sans_bengali_semibold else R.font.plus_jakarta_sans_bold
-        )
-    }.getOrNull() ?: Typeface.create("sans-serif", Typeface.BOLD)
+    fun display(context: Context, langBn: Boolean): Typeface =
+        load(context, if (langBn) R.font.noto_sans_bengali_bold else R.font.bricolage_grotesque_extrabold)
 
-    fun bodyExtraBold(context: Context, langBn: Boolean): Typeface = runCatching {
-        ResourcesCompat.getFont(
-            context,
-            if (langBn) R.font.noto_sans_bengali_bold else R.font.plus_jakarta_sans_extrabold
-        )
-    }.getOrNull() ?: Typeface.create("sans-serif", Typeface.BOLD)
+    fun displayBold(context: Context, langBn: Boolean): Typeface =
+        load(context, if (langBn) R.font.noto_sans_bengali_bold else R.font.bricolage_grotesque_bold)
+
+    fun bodyBold(context: Context, langBn: Boolean): Typeface =
+        load(context, if (langBn) R.font.noto_sans_bengali_semibold else R.font.plus_jakarta_sans_bold)
+
+    fun bodyExtraBold(context: Context, langBn: Boolean): Typeface =
+        load(context, if (langBn) R.font.noto_sans_bengali_bold else R.font.plus_jakarta_sans_extrabold)
 }
 
 private fun compactTimeLabel(ms: Long, langBn: Boolean): String {

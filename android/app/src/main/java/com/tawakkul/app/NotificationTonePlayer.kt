@@ -201,11 +201,14 @@ object NotificationTonePlayer {
                     .setBufferSizeInBytes(minBytes)
                     .build()
 
-                track.write(pcm, 0, pcm.size)
-                track.play()
-                Thread.sleep((totalSec * 1000).toLong() + 120L)
-                track.stop()
-                track.release()
+                try {
+                    track.write(pcm, 0, pcm.size)
+                    track.play()
+                    Thread.sleep((totalSec * 1000).toLong() + 120L)
+                    runCatching { track.stop() }
+                } finally {
+                    runCatching { track.release() }
+                }
             } catch (_: Exception) {
             }
         }.start()

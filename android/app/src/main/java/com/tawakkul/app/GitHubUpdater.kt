@@ -25,7 +25,11 @@ data class ReleaseInfo(
 object GitHubUpdater {
     const val DEFAULT_REPO = "mustarikul/tawakkul"
 
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
 
     fun resolvedRepo(): String =
         BuildConfig.GITHUB_REPO.takeIf { it.contains("/") } ?: DEFAULT_REPO

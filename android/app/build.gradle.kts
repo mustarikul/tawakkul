@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val releaseVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-val releaseVersionName: String = (project.findProperty("versionName") as String?) ?: "1.0.0"
+val releaseVersionCode: Int = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 2
+val releaseVersionName: String = (project.findProperty("versionName") as String?) ?: "1.1.0"
 
 android {
     namespace = "com.tawakkul.app"

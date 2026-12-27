@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -86,7 +87,7 @@ fun ExpressiveTrackerScreen(
         return PrayerStatus.MISSED
     }
 
-    val dayItems = remember(nowMs / 60_000L, days) {
+    val dayItems = remember(nowMs / 60_000L, days, langBn) {
         val list = mutableListOf<Triple<String, String, Boolean>>()
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
         for (i in 0 until days) {
@@ -98,19 +99,27 @@ fun ExpressiveTrackerScreen(
         list
     }
 
-    var inTimeCount = 0
-    var qazaCount = 0
-    var missedCount = 0
-    dayItems.forEach { (dateKey, _, isToday) ->
-        WaqtId.entries.forEach { w ->
-            when (effectiveStatus(dateKey, w, isToday)) {
-                PrayerStatus.IN_TIME -> inTimeCount++
-                PrayerStatus.QAZA -> qazaCount++
-                PrayerStatus.MISSED -> missedCount++
-                null -> Unit
+    val stats by remember(dayItems, trackingStartDate, schedule, nowMs / 60_000L) {
+        derivedStateOf {
+            var inTime = 0
+            var qaza = 0
+            var missed = 0
+            dayItems.forEach { (dateKey, _, isToday) ->
+                WaqtId.entries.forEach { w ->
+                    when (effectiveStatus(dateKey, w, isToday)) {
+                        PrayerStatus.IN_TIME -> inTime++
+                        PrayerStatus.QAZA -> qaza++
+                        PrayerStatus.MISSED -> missed++
+                        null -> Unit
+                    }
+                }
             }
+            Triple(inTime, qaza, missed)
         }
     }
+    val inTimeCount = stats.first
+    val qazaCount = stats.second
+    val missedCount = stats.third
     val totalRaw = inTimeCount + qazaCount + missedCount
     val onTimeRate = if (totalRaw == 0) 0 else ((inTimeCount * 100f) / totalRaw).toInt()
     val animatedRate by animateFloatAsState(
@@ -119,21 +128,26 @@ fun ExpressiveTrackerScreen(
         label = "ontime_ring"
     )
 
-    var streak = 0
-    val calStreak = Calendar.getInstance().apply { timeInMillis = nowMs }
-    val todayKey = sdfKey.format(calStreak.time)
-    val todayHasMissed = WaqtId.entries.any { w ->
-        effectiveStatus(todayKey, w, isToday = true) == PrayerStatus.MISSED
-    }
-    if (!todayHasMissed) {
-        for (i in 0 until 60) {
-            val c = (calStreak.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -i) }
-            val key = sdfKey.format(c.time)
-            val ok = WaqtId.entries.all { w ->
-                val st = prayerLog["${key}_${w.name}"]
-                st == PrayerStatus.IN_TIME || st == PrayerStatus.QAZA
+    val streak by remember(nowMs / 60_000L, trackingStartDate, schedule) {
+        derivedStateOf {
+            var count = 0
+            val calStreak = Calendar.getInstance().apply { timeInMillis = nowMs }
+            val todayKey = sdfKey.format(calStreak.time)
+            val todayHasMissed = WaqtId.entries.any { w ->
+                effectiveStatus(todayKey, w, isToday = true) == PrayerStatus.MISSED
             }
-            if (ok) streak++ else if (i > 0) break
+            if (!todayHasMissed) {
+                for (i in 0 until 60) {
+                    val c = (calStreak.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, -i) }
+                    val key = sdfKey.format(c.time)
+                    val ok = WaqtId.entries.all { w ->
+                        val st = prayerLog["${key}_${w.name}"]
+                        st == PrayerStatus.IN_TIME || st == PrayerStatus.QAZA
+                    }
+                    if (ok) count++ else if (i > 0) break
+                }
+            }
+            count
         }
     }
 

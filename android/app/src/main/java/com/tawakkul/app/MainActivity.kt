@@ -112,6 +112,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -310,7 +311,8 @@ private fun TawakkulExpressiveApp() {
                 }
             }
         }
-        trackingStartDate = TawakkulBackup.ensureTrackingStartDate(prefs, initialTodayKey)
+        val currentDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(System.currentTimeMillis()))
+        trackingStartDate = TawakkulBackup.ensureTrackingStartDate(prefs, currentDateKey)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -417,6 +419,13 @@ private fun TawakkulExpressiveApp() {
                     cityName = prefs.getString("city_name", cityName) ?: cityName
                     lat = prefs.getFloat("lat", lat.toFloat()).toDouble()
                     lng = prefs.getFloat("lng", lng.toFloat()).toDouble()
+                    isGpsActive = prefs.getString("location_mode", "manual") == "gps" || cityName == "Current GPS"
+                    gpsCoordsText = if (isGpsActive) formatCoords(lat, lng) else null
+                    reminderEnabled = prefs.getBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, reminderEnabled)
+                    reminderMinutes = prefs.getInt("rem_min", reminderMinutes)
+                    alertMode = prefs.getString("alert_mode", alertMode) ?: alertMode
+                    notificationTone = prefs.getString("notif_tone", notificationTone) ?: notificationTone
+                    ReminderScheduler.sync(context)
                     syncWidgets(context)
                     TawakkulHaptics.confirm(view)
                     backupMessage = if (langBn) {
@@ -432,18 +441,24 @@ private fun TawakkulExpressiveApp() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
+    LaunchedEffect(lifecycleOwner, tab) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                delay(if (tab == 0) 1000L else 15_000L)
+            }
         }
     }
 
-    val tzHours = TimeZone.getDefault().getOffset(nowMs) / 3_600_000.0
+    val tzHours = remember(nowMs / 60_000L) {
+        TimeZone.getDefault().getOffset(nowMs) / 3_600_000.0
+    }
     val schedule = remember(nowMs / 60_000L, lat, lng, calcMethod, madhab) {
         PrayerEngine.calculate(nowMs, lat, lng, tzHours, calcMethod, madhab)
     }
-    val active = PrayerEngine.activeState(nowMs, schedule)
+    val active = remember(nowMs / 1000L, schedule) {
+        PrayerEngine.activeState(nowMs, schedule)
+    }
     val effectivePhase = previewPhase ?: active.phase
 
     val darkTheme = when (themeMode) {
@@ -767,7 +782,7 @@ private fun TawakkulExpressiveApp() {
                                 },
                                 backupMessage = backupMessage,
                                 onExportBackup = {
-                                    exportBackupLauncher.launch("tawakkul-backup-$initialTodayKey.json")
+                                    exportBackupLauncher.launch("tawakkul-backup-${schedule.dateKey}.json")
                                 },
                                 onRestoreBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "*/*"))
@@ -871,7 +886,9 @@ private fun ExpressiveTodayScreen(
     onOpenSettings: () -> Unit
 ) {
     val view = LocalView.current
-    val greg = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(nowMs))
+    val greg = remember(schedule.dateKey) {
+        SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(nowMs))
+    }
     val hijri = "${schedule.hijriDay} ${PrayerEngine.hijriMonthsEn[schedule.hijriMonth]} ${schedule.hijriYear}"
     val arc = remember(nowMs / 60_000L, schedule) { PrayerEngine.solarArcInfo(nowMs, schedule) }
     var expandedWaqt by remember { mutableStateOf<WaqtId?>(null) }
@@ -1006,6 +1023,8 @@ private fun ExpressiveTodayScreen(
                 val onPrimary = MaterialTheme.colorScheme.onPrimary
                 val onContainer = MaterialTheme.colorScheme.onPrimaryContainer
                 val prohibitedAccent = if (darkTheme) Color(0xFFFF6B8A) else Color(0xFF8C1533)
+                val arcPath = remember { Path() }
+                val horizonDash = remember { PathEffect.dashPathEffect(floatArrayOf(9f, 8f), 0f) }
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1030,13 +1049,13 @@ private fun ExpressiveTodayScreen(
 
                     fun drawSubArc(tStart: Float, tEnd: Float, color: Color, strokeWidth: Float) {
                         val steps = 28
-                        val p = Path()
+                        arcPath.reset()
                         for (i in 0..steps) {
                             val t = tStart + (tEnd - tStart) * (i.toFloat() / steps)
                             val pt = bezier(t)
-                            if (i == 0) p.moveTo(pt.x, pt.y) else p.lineTo(pt.x, pt.y)
+                            if (i == 0) arcPath.moveTo(pt.x, pt.y) else arcPath.lineTo(pt.x, pt.y)
                         }
-                        drawPath(p, color = color, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
+                        drawPath(arcPath, color = color, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
                     }
 
                     // Horizon dashed baseline
@@ -1045,7 +1064,7 @@ private fun ExpressiveTodayScreen(
                         start = Offset(10.dp.toPx(), baseLineY),
                         end = Offset(w - 10.dp.toPx(), baseLineY),
                         strokeWidth = 1.5.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 8f), 0f)
+                        pathEffect = horizonDash
                     )
 
                     // Full dome track
@@ -1239,13 +1258,15 @@ private fun ExpressiveTodayScreen(
         }
 
         // Grouped Expandable Waqt Rows (ZERO tap glow / ripple!)
-        val times = mapOf(
-            WaqtId.FAJR to schedule.fajr,
-            WaqtId.DHUHR to schedule.dhuhr,
-            WaqtId.ASR to schedule.asr,
-            WaqtId.MAGHRIB to schedule.maghrib,
-            WaqtId.ISHA to schedule.isha
-        )
+        val times = remember(schedule) {
+            mapOf(
+                WaqtId.FAJR to schedule.fajr,
+                WaqtId.DHUHR to schedule.dhuhr,
+                WaqtId.ASR to schedule.asr,
+                WaqtId.MAGHRIB to schedule.maghrib,
+                WaqtId.ISHA to schedule.isha
+            )
+        }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             WaqtId.entries.forEachIndexed { idx, waqt ->
                 val isFirst = idx == 0

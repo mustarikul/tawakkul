@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -84,6 +85,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -91,6 +93,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -149,22 +154,50 @@ fun ExpressiveQiblaScreen(
     var manualHeading by remember { mutableFloatStateOf(bearing.toFloat() - 28f) }
     var wasAligned by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
         val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         val sensor = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         hasSensor = sensor != null
+        val rotMatrix = FloatArray(9)
+        val orientation = FloatArray(3)
+        var initialized = false
+        var smoothed = 0f
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val rotMatrix = FloatArray(9)
                 SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                val orientation = FloatArray(3)
                 SensorManager.getOrientation(rotMatrix, orientation)
-                sensorAzimuth = ((orientation[0] * 180f / PI.toFloat()) + 360f) % 360f
+                val raw = ((orientation[0] * 180f / PI.toFloat()) + 360f) % 360f
+                if (!initialized) {
+                    smoothed = raw
+                    initialized = true
+                    sensorAzimuth = smoothed
+                    return
+                }
+                val delta = ((raw - smoothed + 540f) % 360f) - 180f
+                if (abs(delta) < 0.35f) return
+                smoothed = (smoothed + delta * 0.22f + 360f) % 360f
+                sensorAzimuth = smoothed
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
-        sensor?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
-        onDispose { sm.unregisterListener(listener) }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> sensor?.let {
+                    sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI)
+                }
+                Lifecycle.Event.ON_PAUSE -> sm.unregisterListener(listener)
+                else -> Unit
+            }
+        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            sensor?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            sm.unregisterListener(listener)
+        }
     }
 
     val activeHeading = if (hasSensor) sensorAzimuth else manualHeading
@@ -405,6 +438,8 @@ fun ExpressiveSettingsScreen(
                 it.country.contains(cityQuery, ignoreCase = true)
         }
     }
+    val paletteRows = remember { CustomPalette.entries.chunked(3) }
+    val toneRows = remember { NotificationTonePlayer.tones.chunked(2) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
@@ -490,7 +525,7 @@ fun ExpressiveSettingsScreen(
                     }
                 } else if (colorSource == ColorSource.CUSTOM) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CustomPalette.entries.chunked(3).forEach { rowItems ->
+                        paletteRows.forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -608,8 +643,10 @@ fun ExpressiveSettingsScreen(
                         modifier = Modifier
                             .height(34.dp)
                             .noRippleClickable {
-                                TawakkulHaptics.press(view)
-                                onRequestGps()
+                                if (!gpsBusy) {
+                                    TawakkulHaptics.press(view)
+                                    onRequestGps()
+                                }
                             }
                     ) {
                         Row(
@@ -802,7 +839,7 @@ fun ExpressiveSettingsScreen(
                     Switch(
                         checked = reminderEnabled,
                         onCheckedChange = { enabled ->
-                            if (enabled) TawakkulHaptics.confirm(view) else TawakkulHaptics.tick(view)
+                            if (enabled) TawakkulHaptics.confirm(view) else TawakkulHaptics.segment(view)
                             onReminderEnabled(enabled)
                         },
                         colors = SwitchDefaults.colors(
@@ -881,7 +918,7 @@ fun ExpressiveSettingsScreen(
 
                         // 2x2 Grid of genuinely distinct synthesized tone buttons
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            NotificationTonePlayer.tones.chunked(2).forEach { row ->
+                            toneRows.forEach { row ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -898,7 +935,7 @@ fun ExpressiveSettingsScreen(
                                                     else MaterialTheme.colorScheme.surfaceContainerLow
                                                 )
                                                 .noRippleClickable {
-                                                    TawakkulHaptics.tick(view)
+                                                    TawakkulHaptics.segment(view)
                                                     onNotificationTone(tone.id)
                                                 },
                                             contentAlignment = Alignment.Center
@@ -1082,10 +1119,11 @@ fun ExpressiveSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                             Icon(
                                 Icons.Rounded.CheckCircle,
                                 null,
-                                tint = statusColors(false).inTime,
+                                tint = statusColors(isDark).inTime,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -1296,8 +1334,12 @@ private fun <T> SegmentedPillTrack(
                     .clip(CircleShape)
                     .background(bg)
                     .noRippleClickable {
-                        TawakkulHaptics.segment(view)
-                        onSelect(value)
+                        if (value != selected) {
+                            TawakkulHaptics.segment(view)
+                            onSelect(value)
+                        } else {
+                            TawakkulHaptics.tick(view)
+                        }
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -1319,32 +1361,52 @@ private fun FilledInputBox(
     onValueChange: (String) -> Unit,
     placeholder: String
 ) {
-    Box(
+    val view = LocalView.current
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(42.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart
+            .padding(start = 14.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (value.isEmpty()) {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier.fillMaxWidth()
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodySmall.copy(
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium
-            ),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            modifier = Modifier.fillMaxWidth()
-        )
+        if (value.isNotEmpty()) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Clear",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(18.dp)
+                    .noRippleClickable {
+                        TawakkulHaptics.tick(view)
+                        onValueChange("")
+                    }
+            )
+        }
     }
 }

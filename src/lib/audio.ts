@@ -11,11 +11,11 @@ export function triggerHaptic(pattern: number | number[] = 12): void {
 }
 
 export const haptics = {
-  tick: () => triggerHaptic(7),
-  segment: () => triggerHaptic(10),
-  press: () => triggerHaptic(15),
-  confirm: () => triggerHaptic([12, 24, 14]),
-  reject: () => triggerHaptic([26, 22, 18]),
+  tick: () => triggerHaptic(12),
+  segment: () => triggerHaptic(18),
+  press: () => triggerHaptic(24),
+  confirm: () => triggerHaptic([16, 26, 22]),
+  reject: () => triggerHaptic([34, 24, 26]),
   forStatus: (status: 'in_time' | 'qaza' | 'missed') => {
     if (status === 'in_time') haptics.confirm();
     else if (status === 'qaza') haptics.press();

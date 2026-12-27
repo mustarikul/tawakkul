@@ -23,9 +23,10 @@ object TawakkulBackup {
         "theme_mode", "color_source", "custom_palette", "calc_method", "madhab",
         "city_name", "location_mode", "alert_mode", "notif_tone", KEY_TRACKING_START
     )
-    private val PREF_BOOL_KEYS = listOf("lang_bn", "respect_ringer")
+    private val PREF_BOOL_KEYS = listOf("lang_bn", "respect_ringer", "reminder_enabled")
     private val PREF_INT_KEYS = listOf("rem_min")
     private val PREF_FLOAT_KEYS = listOf("font_scale", "lat", "lng")
+    private val ioExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     /** Persists today's date as the start of tracking on first install (never overwrites an existing date). */
     fun ensureTrackingStartDate(prefs: SharedPreferences, todayDateKey: String): String {
@@ -74,20 +75,27 @@ object TawakkulBackup {
         }
     }
 
-    /** Writes an atomic shadow snapshot to durable internal filesDir and notifies Android BackupManager. */
+    /** Writes an atomic shadow snapshot to durable internal filesDir off the main thread and notifies Android BackupManager. */
     fun saveSnapshot(context: Context, prefs: SharedPreferences) {
-        try {
-            val json = buildSnapshotJson(prefs).toString()
-            val dir = context.filesDir
-            val tmp = File(dir, TEMP_FILENAME)
-            val target = File(dir, BACKUP_FILENAME)
-            tmp.writeText(json, Charsets.UTF_8)
-            if (!tmp.renameTo(target)) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
-            runCatching { BackupManager(context).dataChanged() }
+        val appCtx = context.applicationContext
+        val snapshotJson = try {
+            buildSnapshotJson(prefs).toString()
         } catch (_: Exception) {
+            return
+        }
+        ioExecutor.execute {
+            try {
+                val dir = appCtx.filesDir
+                val tmp = File(dir, TEMP_FILENAME)
+                val target = File(dir, BACKUP_FILENAME)
+                tmp.writeText(snapshotJson, Charsets.UTF_8)
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+                runCatching { BackupManager(appCtx).dataChanged() }
+            } catch (_: Exception) {
+            }
         }
     }
 

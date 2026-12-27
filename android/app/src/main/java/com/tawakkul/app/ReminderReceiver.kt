@@ -16,12 +16,24 @@ class ReminderReceiver : BroadcastReceiver() {
         val alertMode = intent.getStringExtra(EXTRA_ALERT_MODE) ?: prefs.getString("alert_mode", "sound") ?: "sound"
         val toneId = intent.getStringExtra(EXTRA_TONE_ID) ?: prefs.getString("notif_tone", "chime") ?: "chime"
         val respectRinger = intent.getBooleanExtra(EXTRA_RESPECT_RINGER, prefs.getBoolean("respect_ringer", true))
+        val langBn = prefs.getBoolean("lang_bn", false)
+
+        val title = if (langBn) {
+            "$waqtName শেষ হতে ${PrayerEngine.bnDigits(minutesBefore.toString())} মিনিট বাকি"
+        } else {
+            "$waqtName ending in $minutesBefore min"
+        }
+        val body = if (langBn) {
+            "সময় শেষ হওয়ার আগে নামাজ আদায় করুন।"
+        } else {
+            "Take a quiet moment to complete your prayer."
+        }
 
         NotificationTonePlayer.playTone(context, toneId, alertMode, respectRinger)
         NotificationTonePlayer.postSystemNotification(
             context = context,
-            title = "$waqtName ending in $minutesBefore min",
-            body = "Take a quiet moment to complete your prayer.",
+            title = title,
+            body = body,
             notificationId = waqtName.hashCode()
         )
         ReminderScheduler.sync(context)

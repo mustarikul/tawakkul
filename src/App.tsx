@@ -51,7 +51,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   reminderMode: 'sound',
   notificationTone: 'chime',
   respectRingerState: true,
-  currentVersion: '1.0.0',
+  currentVersion: '1.1.0',
   simulateProhibited: false,
   simulateRinger: 'normal',
 };
