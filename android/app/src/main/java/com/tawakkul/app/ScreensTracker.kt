@@ -1,6 +1,5 @@
 package com.tawakkul.app
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -58,6 +57,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -248,19 +248,21 @@ fun ExpressiveTrackerScreen(
                     modifier = Modifier.padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(86.dp)) {
-                        Crossfade(targetState = isMilestone, label = "streak_shape_morph") { milestone ->
-                            Box(
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .rotate(if (milestone) -spinAngle else spinAngle)
-                                    .clip(
-                                        if (milestone) MaterialShapes.SoftBurst.toShape()
-                                        else MaterialShapes.Cookie9Sided.toShape()
-                                    )
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
+                    val streakShape = if (isMilestone) {
+                        MaterialShapes.Sunny.toShape()
+                    } else {
+                        MaterialShapes.Cookie9Sided.toShape()
+                    }
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(88.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(86.dp)
+                                .graphicsLayer {
+                                    rotationZ = if (isMilestone) -spinAngle else spinAngle
+                                }
+                                .clip(streakShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
@@ -506,10 +508,18 @@ fun ExpressiveTrackerScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
                         text = if (langBn) "দিন" else "Day",
-                        modifier = Modifier.width(56.dp),
+                        modifier = Modifier
+                            .width(52.dp)
+                            .padding(horizontal = 2.dp),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

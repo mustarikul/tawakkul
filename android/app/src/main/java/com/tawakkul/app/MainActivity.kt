@@ -16,7 +16,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -113,6 +112,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1017,7 +1017,13 @@ private fun ExpressiveTodayScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
@@ -1032,11 +1038,13 @@ private fun ExpressiveTodayScreen(
                                 modifier = Modifier.size(17.dp)
                             )
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = activeWaqtTitle,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = (when {
@@ -1044,7 +1052,9 @@ private fun ExpressiveTodayScreen(
                                     else -> if (langBn) "শেষ " else "Ends "
                                 }) + PrayerEngine.formatTimeLocalized(active.windowEnd, langBn),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1061,6 +1071,7 @@ private fun ExpressiveTodayScreen(
                             text = if (langBn) "${PrayerEngine.bnDigits((active.progress * 100).toInt().toString())}%" else "${(active.progress * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
                             color = if (isUrgent) statusColors(darkTheme).onMissedContainer else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -1181,9 +1192,24 @@ private fun ExpressiveTodayScreen(
                         gapSize = 6.dp,
                         amplitude = { p -> if (p <= 0.02f || p >= 0.98f) 0f else 1f }
                     )
+                    val heroCoreBg by animateColorAsState(
+                        targetValue = if (allFiveInTime) statusColors(darkTheme).inTime else MaterialTheme.colorScheme.primary,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "hero_core_bg"
+                    )
+                    val heroCoreFg by animateColorAsState(
+                        targetValue = if (allFiveInTime) statusColors(darkTheme).onInTime else MaterialTheme.colorScheme.onPrimary,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "hero_core_fg"
+                    )
+                    val heroCoreShape = if (allFiveInTime) {
+                        MaterialShapes.Sunny.toShape()
+                    } else {
+                        MaterialShapes.Cookie12Sided.toShape()
+                    }
                     Box(
                         modifier = Modifier
-                            .size(154.dp)
+                            .size(160.dp)
                             .graphicsLayer {
                                 scaleX = celebrateScale.value
                                 scaleY = celebrateScale.value
@@ -1204,23 +1230,20 @@ private fun ExpressiveTodayScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Crossfade(targetState = allFiveInTime, label = "hero_shape_morph") { complete ->
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .rotate(if (complete) -spinDeg else spinDeg)
-                                    .clip(
-                                        if (complete) MaterialShapes.SoftBurst.toShape()
-                                        else MaterialShapes.Cookie12Sided.toShape()
-                                    )
-                                    .background(
-                                        if (complete) statusColors(darkTheme).inTime
-                                        else MaterialTheme.colorScheme.primary
-                                    )
-                            )
-                        }
-                        val coreFg = if (allFiveInTime) statusColors(darkTheme).onInTime else MaterialTheme.colorScheme.onPrimary
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    rotationZ = if (allFiveInTime) -spinDeg else spinDeg
+                                }
+                                .clip(heroCoreShape)
+                                .background(heroCoreBg)
+                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
                             Text(
                                 text = when {
                                     allFiveInTime -> if (langBn) "৫/৫ সম্পন্ন ✓" else "5/5 Complete ✓"
@@ -1229,20 +1252,24 @@ private fun ExpressiveTodayScreen(
                                     isUrgent -> if (langBn) "শীঘ্রই শেষ" else "Ending soon"
                                     else -> if (langBn) "বাকি সময়" else "Remaining in"
                                 },
-                                color = coreFg.copy(alpha = 0.86f),
+                                color = heroCoreFg.copy(alpha = 0.88f),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (allFiveInTime || isUrgent) FontWeight.ExtraBold else FontWeight.Medium
+                                fontWeight = if (allFiveInTime || isUrgent) FontWeight.ExtraBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             KineticCountdownText(
                                 value = PrayerEngine.formatHmsLocalized(active.remainingMs, langBn),
-                                color = coreFg,
+                                color = heroCoreFg,
                                 urgent = isUrgent
                             )
                             Text(
                                 text = if (langBn) "পরবর্তী: $nextWaqtTitle" else "Next: $nextWaqtTitle",
-                                color = coreFg.copy(alpha = 0.88f),
+                                color = heroCoreFg.copy(alpha = 0.88f),
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -1618,25 +1645,42 @@ private fun KineticCountdownText(
     urgent: Boolean
 ) {
     val style = MaterialTheme.typography.headlineSmall.copy(
-        fontSize = if (urgent) 27.sp else 25.sp,
+        fontSize = if (urgent) 24.sp else 22.5.sp,
+        lineHeight = if (urgent) 29.sp else 27.sp,
         fontWeight = if (urgent) FontWeight.Black else FontWeight.ExtraBold,
         fontFeatureSettings = "tnum",
-        letterSpacing = if (urgent) (-0.8).sp else (-0.5).sp
+        letterSpacing = if (urgent) (-0.6).sp else (-0.4).sp
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
         value.forEach { ch ->
             if (ch == ':') {
-                Text(text = ":", color = color.copy(alpha = 0.72f), style = style)
+                Text(
+                    text = ":",
+                    color = color.copy(alpha = 0.72f),
+                    style = style,
+                    maxLines = 1,
+                    softWrap = false
+                )
             } else {
                 AnimatedContent(
                     targetState = ch,
+                    contentAlignment = Alignment.Center,
                     transitionSpec = {
                         (slideInVertically { it / 2 } + fadeIn()) togetherWith
                             (slideOutVertically { -it / 2 } + fadeOut())
                     },
                     label = "countdown_digit"
                 ) { digit ->
-                    Text(text = digit.toString(), color = color, style = style)
+                    Text(
+                        text = digit.toString(),
+                        color = color,
+                        style = style,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

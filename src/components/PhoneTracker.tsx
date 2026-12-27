@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Clock3, Flame, RotateCcw, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { TranslationPack } from '../lib/i18n';
 import { haptics } from '../lib/audio';
 import {
@@ -151,7 +152,7 @@ export function PhoneTracker({
   }, [stats.streak]);
 
   const scallop = useMemo(
-    () => buildScallopPath(50, 50, 47, isMilestone ? 36 : 40, isMilestone ? 14 : 9),
+    () => buildScallopPath(50, 50, 47, isMilestone ? 40 : 42, isMilestone ? 12 : 9),
     [isMilestone]
   );
 
@@ -402,8 +403,8 @@ export function PhoneTracker({
 
       {/* Editable Green / Yellow / Red History Matrix */}
       <div className="rounded-[28px] p-3.5 m3-tonal-low space-y-1.5">
-        <div className="grid grid-cols-[54px_repeat(5,1fr)] gap-1.5 text-[10px] font-bold m3-text-muted text-center pb-1">
-          <span className="text-left pl-1.5">{lang === 'bn' ? 'দিন' : 'Day'}</span>
+        <div className="grid grid-cols-[54px_repeat(5,1fr)] gap-1.5 px-1 text-[10px] font-bold m3-text-muted text-center pb-1">
+          <span className="text-left pl-1">{lang === 'bn' ? 'দিন' : 'Day'}</span>
           {WAQT_ORDER.map((w) => (
             <span key={w}>{t.waqts[w].slice(0, 3)}</span>
           ))}
@@ -484,127 +485,133 @@ export function PhoneTracker({
         })}
       </div>
 
-      {/* Expressive Day Detail Bottom Sheet */}
-      <AnimatePresence>
-        {sheetDateKey ? (() => {
-          const [yy, mm, dd] = sheetDateKey.split('-').map(Number);
-          const dateObj = new Date(yy, (mm || 1) - 1, dd || 1);
-          const isToday = sheetDateKey === schedule.dateKey;
-          const isFriday = dateObj.getDay() === 5;
-          const hijri = gregorianToHijri(dateObj);
-          const gregFull = `${t.days[dateObj.getDay()]}, ${formatNumber(dateObj.getDate(), lang)} ${t.months[dateObj.getMonth()]} ${formatNumber(dateObj.getFullYear(), lang)}`;
-          const hijriFull = `${formatNumber(hijri.day, lang)} ${t.hijriMonths[hijri.monthIndex]} ${formatNumber(hijri.year, lang)}`;
-          return (
-            <motion.div
-              key="tracker-sheet-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSheetDateKey(null)}
-              className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 p-2"
-            >
-              <motion.div
-                initial={{ y: 80, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ y: 80, opacity: 0 }}
-                transition={M3_FAST_SPRING}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-[330px] rounded-[30px] p-4 m3-tonal-high shadow-2xl space-y-2.5 max-h-[82%] overflow-y-auto no-scrollbar"
-              >
-                <div className="mx-auto h-1 w-10 rounded-full bg-current opacity-20" />
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-display text-base font-extrabold leading-tight">{gregFull}</p>
-                    <p className="text-[11px] m3-text-muted">{hijriFull}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSheetDateKey(null)}
-                    className="flex h-7 w-7 items-center justify-center rounded-full m3-tonal-low cursor-pointer"
-                    aria-label="Close"
+      {/* Expressive Day Detail Bottom Sheet (portaled inside Pixel 8a screen frame) */}
+      {(() => {
+        const sheetContent = (
+          <AnimatePresence>
+            {sheetDateKey ? (() => {
+              const [yy, mm, dd] = sheetDateKey.split('-').map(Number);
+              const dateObj = new Date(yy, (mm || 1) - 1, dd || 1);
+              const isToday = sheetDateKey === schedule.dateKey;
+              const isFriday = dateObj.getDay() === 5;
+              const hijri = gregorianToHijri(dateObj);
+              const gregFull = `${t.days[dateObj.getDay()]}, ${formatNumber(dateObj.getDate(), lang)} ${t.months[dateObj.getMonth()]} ${formatNumber(dateObj.getFullYear(), lang)}`;
+              const hijriFull = `${formatNumber(hijri.day, lang)} ${t.hijriMonths[hijri.monthIndex]} ${formatNumber(hijri.year, lang)}`;
+              return (
+                <motion.div
+                  key="tracker-sheet-backdrop"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setSheetDateKey(null)}
+                  className="pointer-events-auto absolute inset-0 z-40 flex items-end justify-center bg-black/50 p-2 pb-4"
+                >
+                  <motion.div
+                    initial={{ y: 80, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={{ y: 80, opacity: 0 }}
+                    transition={M3_FAST_SPRING}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-[360px] rounded-[30px] p-4 m3-tonal-high shadow-2xl space-y-2.5 max-h-[82%] overflow-y-auto no-scrollbar"
                   >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {WAQT_ORDER.map((w) => {
-                    const eff = getEffective(sheetDateKey, w, isToday);
-                    const explicit = log[sheetDateKey]?.[w];
-                    const locked = isToday && !isWaqtStarted(w, now, schedule);
-                    return (
-                      <div key={w} className="rounded-[20px] p-2.5 m3-tonal-low space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-display text-xs font-extrabold">
-                            {getWaqtLabel(w, isFriday, t.waqts, t.jumma)}
-                          </span>
-                          {!locked && eff !== null ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                haptics.tick();
-                                onClearStatus(sheetDateKey, w);
-                              }}
-                              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold m3-text-muted cursor-pointer"
-                            >
-                              <RotateCcw className="h-3 w-3" />
-                              {lang === 'bn' ? 'খালি' : 'Blank'}
-                            </button>
-                          ) : null}
-                        </div>
-
-                        {locked ? (
-                          <p className="text-[10px] m3-text-muted">
-                            {lang === 'bn' ? 'ওয়াক্ত এখনও শুরু হয়নি' : 'Not started yet'}
-                          </p>
-                        ) : (
-                          <div className="flex gap-[3px]">
-                            {(['in_time', 'qaza', 'missed'] as PrayerStatus[]).map((st, idx) => {
-                              const selected = explicit === st || (explicit === undefined && eff === st);
-                              return (
-                                <motion.button
-                                  key={st}
-                                  type="button"
-                                  whileTap={{ scale: 0.92 }}
-                                  animate={{
-                                    borderTopLeftRadius: selected || idx === 0 ? 18 : 6,
-                                    borderBottomLeftRadius: selected || idx === 0 ? 18 : 6,
-                                    borderTopRightRadius: selected || idx === 2 ? 18 : 6,
-                                    borderBottomRightRadius: selected || idx === 2 ? 18 : 6,
-                                  }}
-                                  transition={M3_FAST_SPRING}
-                                  onClick={() => {
-                                    haptics.forStatus(st);
-                                    onSetStatus(sheetDateKey, w, st);
-                                  }}
-                                  className="h-8 flex-1 text-[10px] font-bold cursor-pointer"
-                                  style={
-                                    selected
-                                      ? {
-                                          backgroundColor: `var(--status-${st.replace('_', '-')})`,
-                                          color: `var(--status-${st.replace('_', '-')}-fg)`,
-                                        }
-                                      : {
-                                          backgroundColor: `var(--status-${st.replace('_', '-')}-container)`,
-                                          color: `var(--status-${st.replace('_', '-')}-on-container)`,
-                                        }
-                                  }
-                                >
-                                  {t.statuses[st]}
-                                </motion.button>
-                              );
-                            })}
-                          </div>
-                        )}
+                    <div className="mx-auto h-1 w-10 rounded-full bg-current opacity-20" />
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-display text-base font-extrabold leading-tight">{gregFull}</p>
+                        <p className="text-[11px] m3-text-muted">{hijriFull}</p>
                       </div>
-                    );
-                  })}
-                </div>
-              </motion.div>
-            </motion.div>
-          );
-        })() : null}
-      </AnimatePresence>
+                      <button
+                        type="button"
+                        onClick={() => setSheetDateKey(null)}
+                        className="flex h-7 w-7 items-center justify-center rounded-full m3-tonal-low cursor-pointer"
+                        aria-label="Close"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {WAQT_ORDER.map((w) => {
+                        const eff = getEffective(sheetDateKey, w, isToday);
+                        const explicit = log[sheetDateKey]?.[w];
+                        const locked = isToday && !isWaqtStarted(w, now, schedule);
+                        return (
+                          <div key={w} className="rounded-[20px] p-2.5 m3-tonal-low space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="font-display text-xs font-extrabold">
+                                {getWaqtLabel(w, isFriday, t.waqts, t.jumma)}
+                              </span>
+                              {!locked && eff !== null ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    haptics.tick();
+                                    onClearStatus(sheetDateKey, w);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold m3-text-muted cursor-pointer"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  {lang === 'bn' ? 'খালি' : 'Blank'}
+                                </button>
+                              ) : null}
+                            </div>
+
+                            {locked ? (
+                              <p className="text-[10px] m3-text-muted">
+                                {lang === 'bn' ? 'ওয়াক্ত এখনও শুরু হয়নি' : 'Not started yet'}
+                              </p>
+                            ) : (
+                              <div className="flex gap-[3px]">
+                                {(['in_time', 'qaza', 'missed'] as PrayerStatus[]).map((st, idx) => {
+                                  const selected = explicit === st || (explicit === undefined && eff === st);
+                                  return (
+                                    <motion.button
+                                      key={st}
+                                      type="button"
+                                      whileTap={{ scale: 0.92 }}
+                                      animate={{
+                                        borderTopLeftRadius: selected || idx === 0 ? 18 : 6,
+                                        borderBottomLeftRadius: selected || idx === 0 ? 18 : 6,
+                                        borderTopRightRadius: selected || idx === 2 ? 18 : 6,
+                                        borderBottomRightRadius: selected || idx === 2 ? 18 : 6,
+                                      }}
+                                      transition={M3_FAST_SPRING}
+                                      onClick={() => {
+                                        haptics.forStatus(st);
+                                        onSetStatus(sheetDateKey, w, st);
+                                      }}
+                                      className="h-8 flex-1 text-[10px] font-bold cursor-pointer"
+                                      style={
+                                        selected
+                                          ? {
+                                              backgroundColor: `var(--status-${st.replace('_', '-')})`,
+                                              color: `var(--status-${st.replace('_', '-')}-fg)`,
+                                            }
+                                          : {
+                                              backgroundColor: `var(--status-${st.replace('_', '-')}-container)`,
+                                              color: `var(--status-${st.replace('_', '-')}-on-container)`,
+                                            }
+                                      }
+                                    >
+                                      {t.statuses[st]}
+                                    </motion.button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                </motion.div>
+              );
+            })() : null}
+          </AnimatePresence>
+        );
+        const target = typeof document !== 'undefined' ? document.getElementById('pixel-screen-overlay') : null;
+        return target ? createPortal(sheetContent, target) : sheetContent;
+      })()}
     </div>
   );
 }

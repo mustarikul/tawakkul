@@ -6,7 +6,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -335,28 +334,22 @@ fun ExpressiveQiblaScreen(
                     }
 
                     val activeScale = hubScale * (if (proximityTier in 1..2) proximityPulse else 1f)
+                    val hubShape = if (aligned) {
+                        MaterialShapes.Sunny.toShape()
+                    } else {
+                        MaterialShapes.Cookie12Sided.toShape()
+                    }
                     Box(
                         modifier = Modifier
                             .size(162.dp)
                             .graphicsLayer {
                                 scaleX = activeScale
                                 scaleY = activeScale
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Crossfade(targetState = aligned, label = "qibla_hub_morph") { isAligned ->
-                            Box(
-                                modifier = Modifier
-                                    .size(162.dp)
-                                    .rotate(if (isAligned) -spinDeg else spinDeg)
-                                    .clip(
-                                        if (isAligned) MaterialShapes.SoftBurst.toShape()
-                                        else MaterialShapes.Cookie12Sided.toShape()
-                                    )
-                                    .background(hubColor)
-                            )
-                        }
-                    }
+                                rotationZ = if (aligned) -spinDeg else spinDeg
+                            }
+                            .clip(hubShape)
+                            .background(hubColor)
+                    )
 
                     Icon(
                         imageVector = Icons.Rounded.Navigation,

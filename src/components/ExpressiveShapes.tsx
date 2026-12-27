@@ -102,10 +102,10 @@ function CircularWavyRing({ progress }: { progress: number }) {
 
   const ringCx = 128;
   const ringCy = 128;
-  const ringR = 102;
+  const ringR = 108;
   const gapDeg = 9;
   const wavesPerCircle = 12;
-  const baseAmplitude = 5.0; // Balanced, unmistakably wavy, never kinks
+  const baseAmplitude = 4.8; // Balanced, unmistakably wavy, never kinks
 
   const pct = Math.max(0.03, Math.min(0.98, progress));
   const activeEndDeg = pct * 360;
@@ -241,7 +241,7 @@ export function CelestialSunArcDial({
   const nextTitle = getWaqtLabel(current.nextWaqt, isFriday, t.waqts, t.jumma);
 
   const scallopPath = useMemo(
-    () => buildScallopPath(100, 100, 96, allFiveInTime ? 80 : 87, allFiveInTime ? 16 : 12),
+    () => buildScallopPath(100, 100, 96, allFiveInTime ? 86 : 87, allFiveInTime ? 16 : 12),
     [allFiveInTime]
   );
 
@@ -283,9 +283,9 @@ export function CelestialSunArcDial({
       className="relative overflow-hidden rounded-[36px] p-5 m3-primary-container-block"
     >
       <div className="relative z-10 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
             style={{
               backgroundColor: 'var(--m3-primary)',
               color: 'var(--m3-on-primary)',
@@ -293,11 +293,11 @@ export function CelestialSunArcDial({
           >
             {solar.isDaytime ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </span>
-          <div>
-            <p className="font-display text-lg font-extrabold leading-none">
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-lg font-extrabold leading-tight truncate">
               {activeTitle}
             </p>
-            <p className="text-[11px] font-medium opacity-80">
+            <p className="text-[11px] font-medium opacity-80 truncate">
               {isNafl ? `${t.naflNote} · ` : ''}
               {t.hero.endsAt} {formatTime(current.windowEnd, lang)}
             </p>
@@ -305,7 +305,7 @@ export function CelestialSunArcDial({
         </div>
 
         <span
-          className="rounded-full px-3 py-1 font-mono-num text-[11px] font-bold transition-colors"
+          className="shrink-0 rounded-full px-3 py-1 font-mono-num text-[11px] font-bold transition-colors"
           style={
             isUrgent
               ? {
@@ -398,7 +398,7 @@ export function CelestialSunArcDial({
       </div>
 
       {/* Silky 60fps Circular Wavy Progress Ring + Calm Scalloped Core */}
-      <div className="relative mx-auto -mt-2 flex h-[222px] w-[222px] items-center justify-center">
+      <div className="relative mx-auto mt-1 flex h-[222px] w-[222px] items-center justify-center">
         <CircularWavyRing progress={current.progress} />
 
         {/* Breathing Scalloped Centerpiece */}
@@ -472,7 +472,7 @@ export function KineticCountdown({ value, urgent = false }: { value: string; urg
   return (
     <span
       className={`mt-0.5 inline-flex items-center font-display leading-none tabular-nums ${
-        urgent ? 'text-[27px] font-black tracking-tight' : 'text-[25px] font-extrabold tracking-tight'
+        urgent ? 'text-[24px] font-black tracking-tight' : 'text-[22px] font-extrabold tracking-tight'
       }`}
     >
       {Array.from(value).map((ch, idx) =>
@@ -481,7 +481,7 @@ export function KineticCountdown({ value, urgent = false }: { value: string; urg
             :
           </span>
         ) : (
-          <span key={idx} className="relative inline-flex h-[1.08em] w-[0.64em] items-center justify-center overflow-hidden">
+          <span key={idx} className="relative inline-flex h-[1.24em] w-[0.68em] items-center justify-center overflow-hidden">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.span
                 key={`${idx}-${ch}`}

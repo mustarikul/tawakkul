@@ -504,7 +504,7 @@ export function WidgetShowcase({
                   className="rounded-full px-2 py-0.5 text-[9px] font-extrabold tracking-wider uppercase"
                   style={
                     isProhibited
-                      ? { backgroundColor: 'var(--m3-error-container)', color: 'var(--m3-on-error-container)' }
+                      ? { backgroundColor: 'var(--status-missed-container)', color: 'var(--status-missed-on-container)' }
                       : isNafl
                         ? { backgroundColor: 'var(--m3-secondary-container)', color: 'var(--m3-on-secondary-container)' }
                         : schedule.isFriday

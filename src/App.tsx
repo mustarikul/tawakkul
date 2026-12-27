@@ -576,6 +576,9 @@ export default function App() {
                     </motion.nav>
                   </div>
 
+                  {/* Phone-Scoped Modal / Bottom Sheet Mount */}
+                  <div id="pixel-screen-overlay" className="pointer-events-none absolute inset-0 z-40" />
+
                   {/* Pixel 8a Gesture Handle */}
                   <div className="pointer-events-none absolute bottom-1.5 left-1/2 z-30 h-1 w-28 -translate-x-1/2 rounded-full bg-current opacity-25" />
 

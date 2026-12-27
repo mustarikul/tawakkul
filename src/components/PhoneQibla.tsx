@@ -30,7 +30,7 @@ export function PhoneQibla({ city, lang, t }: PhoneQiblaProps) {
 
   const scallopDial = useMemo(() => buildScallopPath(110, 110, 106, 96, 16), []);
   const coreBurst = useMemo(
-    () => buildScallopPath(50, 50, 48, aligned ? 34 : 38, aligned ? 16 : 8),
+    () => buildScallopPath(50, 50, 48, aligned ? 40 : 42, aligned ? 14 : 10),
     [aligned]
   );
 
