@@ -16,10 +16,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -31,6 +34,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -88,6 +94,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,6 +108,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -211,6 +219,7 @@ private fun TawakkulExpressiveApp() {
         mutableStateOf(if (restoredOnStartup) "Restored saved prayer records" else null)
     }
     var tab by remember { mutableIntStateOf(0) }
+    var navCompact by remember { mutableStateOf(false) }
     var themeMode by remember {
         mutableStateOf(
             runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", "DARK") ?: "DARK") }.getOrDefault(ThemeMode.DARK)
@@ -530,6 +539,9 @@ private fun TawakkulExpressiveApp() {
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                 ) {
+                    LaunchedEffect(tab) {
+                        navCompact = false
+                    }
                     AnimatedContent(
                         targetState = tab,
                         modifier = Modifier
@@ -538,10 +550,25 @@ private fun TawakkulExpressiveApp() {
                             .padding(horizontal = 16.dp),
                         label = "expressive_tabs"
                     ) { currentTab ->
+                        val scrollState = rememberScrollState()
+                        LaunchedEffect(scrollState) {
+                            var prev = scrollState.value
+                            snapshotFlow { scrollState.value }.collect { cur ->
+                                val delta = cur - prev
+                                if (cur < 40) {
+                                    navCompact = false
+                                } else if (delta > 14) {
+                                    navCompact = true
+                                } else if (delta < -14) {
+                                    navCompact = false
+                                }
+                                prev = cur
+                            }
+                        }
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(scrollState)
                             .padding(top = 8.dp, bottom = 104.dp)
                             .navigationBarsPadding(),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -835,17 +862,19 @@ private fun TawakkulExpressiveApp() {
                                     .background(bg)
                                     .noRippleClickable {
                                         if (!selected) {
-                                            TawakkulHaptics.tick(view)
+                                            TawakkulHaptics.press(view)
                                             tab = idx
+                                        } else {
+                                            TawakkulHaptics.tick(view)
                                         }
                                     }
-                                    .padding(horizontal = if (selected) 16.dp else 13.dp),
+                                    .padding(horizontal = if (selected && !navCompact) 16.dp else 13.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(20.dp))
                                 AnimatedVisibility(
-                                    visible = selected,
+                                    visible = selected && !navCompact,
                                     enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                                     exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
                                 ) {
@@ -910,6 +939,21 @@ private fun ExpressiveTodayScreen(
     val nextWaqtTitle = PrayerEngine.nextPeriodLabel(active, schedule.isFriday, langBn)
     val isProhibited = active.prohibited != null
     val isNafl = active.isNafl && !isProhibited
+    val isUrgent = !isProhibited && !isNafl && active.remainingMs in 1L..(15L * 60_000L)
+    val allFiveInTime = WaqtId.entries.all { w ->
+        prayerLog["${schedule.dateKey}_${w.name}"] == PrayerStatus.IN_TIME
+    }
+    val celebrateScale = remember { Animatable(1f) }
+    var wasAllFive by remember { mutableStateOf(allFiveInTime) }
+    LaunchedEffect(allFiveInTime) {
+        if (allFiveInTime && !wasAllFive) {
+            TawakkulHaptics.confirm(view)
+            celebrateScale.snapTo(0.92f)
+            celebrateScale.animateTo(1.12f, animationSpec = tween(180))
+            celebrateScale.animateTo(1f, animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+        }
+        wasAllFive = allFiveInTime
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Header Row matching Screenshot 1
@@ -1006,13 +1050,17 @@ private fun ExpressiveTodayScreen(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                            .background(
+                                if (isUrgent) statusColors(darkTheme).missedContainer
+                                else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            )
                             .padding(horizontal = 12.dp, vertical = 5.dp)
                     ) {
                         Text(
                             text = if (langBn) "${PrayerEngine.bnDigits((active.progress * 100).toInt().toString())}%" else "${(active.progress * 100).toInt()}%",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = if (isUrgent) statusColors(darkTheme).onMissedContainer else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
@@ -1135,7 +1183,11 @@ private fun ExpressiveTodayScreen(
                     Box(
                         modifier = Modifier
                             .size(154.dp)
-                            .noRippleClickable {
+                            .graphicsLayer {
+                                scaleX = celebrateScale.value
+                                scaleY = celebrateScale.value
+                            }
+                            .noRippleClickable(pressScale = 0.93f) {
                                 if (isProhibited || isNafl) {
                                     TawakkulHaptics.tick(view)
                                 } else {
@@ -1151,36 +1203,43 @@ private fun ExpressiveTodayScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .rotate(spinDeg)
-                                .clip(MaterialShapes.Cookie12Sided.toShape())
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
+                        Crossfade(targetState = allFiveInTime, label = "hero_shape_morph") { complete ->
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .rotate(if (complete) -spinDeg else spinDeg)
+                                    .clip(
+                                        if (complete) MaterialShapes.SoftBurst.toShape()
+                                        else MaterialShapes.Cookie12Sided.toShape()
+                                    )
+                                    .background(
+                                        if (complete) statusColors(darkTheme).inTime
+                                        else MaterialTheme.colorScheme.primary
+                                    )
+                            )
+                        }
+                        val coreFg = if (allFiveInTime) statusColors(darkTheme).onInTime else MaterialTheme.colorScheme.onPrimary
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = when {
+                                    allFiveInTime -> if (langBn) "৫/৫ সম্পন্ন ✓" else "5/5 Complete ✓"
                                     isProhibited -> if (langBn) "নিষিদ্ধ সময়" else "Prohibited"
                                     isNafl -> if (langBn) "নফল বাকি" else "Nafl remaining"
+                                    isUrgent -> if (langBn) "শীঘ্রই শেষ" else "Ending soon"
                                     else -> if (langBn) "বাকি সময়" else "Remaining in"
                                 },
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.84f),
-                                style = MaterialTheme.typography.labelSmall
+                                color = coreFg.copy(alpha = 0.86f),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (allFiveInTime || isUrgent) FontWeight.ExtraBold else FontWeight.Medium
                             )
-                            Text(
-                                text = PrayerEngine.formatHmsLocalized(active.remainingMs, langBn),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontSize = 25.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum",
-                                    letterSpacing = (-0.5).sp
-                                )
+                            KineticCountdownText(
+                                value = PrayerEngine.formatHmsLocalized(active.remainingMs, langBn),
+                                color = coreFg,
+                                urgent = isUrgent
                             )
                             Text(
                                 text = if (langBn) "পরবর্তী: $nextWaqtTitle" else "Next: $nextWaqtTitle",
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
+                                color = coreFg.copy(alpha = 0.88f),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -1279,12 +1338,26 @@ private fun ExpressiveTodayScreen(
                 val isCleared = clearedKeys[key] == true
                 val eff = if (!started) null else explicit ?: if (isCleared) null else if (PrayerEngine.isWaqtEnded(waqt, nowMs, schedule)) PrayerStatus.MISSED else null
 
-                val shape = if (isExpanded) RoundedCornerShape(26.dp)
-                else RoundedCornerShape(
-                    topStart = if (isFirst) 26.dp else 10.dp,
-                    topEnd = if (isFirst) 26.dp else 10.dp,
-                    bottomStart = if (isLast) 26.dp else 10.dp,
-                    bottomEnd = if (isLast) 26.dp else 10.dp
+                val topR by animateDpAsState(
+                    targetValue = if (isExpanded || isFirst) 26.dp else 10.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "row_top_r"
+                )
+                val bottomR by animateDpAsState(
+                    targetValue = if (isExpanded || isLast) 26.dp else 10.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "row_bot_r"
+                )
+                val shape = RoundedCornerShape(
+                    topStart = topR,
+                    topEnd = topR,
+                    bottomStart = bottomR,
+                    bottomEnd = bottomR
+                )
+                val rowIconRadius by animateDpAsState(
+                    targetValue = if (isCurrent || isExpanded) 19.dp else 12.dp,
+                    animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                    label = "row_icon_r"
                 )
 
                 Surface(
@@ -1299,7 +1372,7 @@ private fun ExpressiveTodayScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .noRippleClickable {
+                                .noRippleClickable(pressScale = 0.98f) {
                                     TawakkulHaptics.segment(view)
                                     expandedWaqt = if (isExpanded) null else waqt
                                 }
@@ -1313,7 +1386,7 @@ private fun ExpressiveTodayScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
-                                        .clip(if (isCurrent) CircleShape else RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(rowIconRadius))
                                         .background(
                                             if (isCurrent) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.surfaceContainerLow
@@ -1533,5 +1606,38 @@ private fun SunsetGlyph(color: Color, modifier: Modifier = Modifier) {
         // Horizon and ground lines
         drawLine(color, Offset(2f * u, 18f * u), Offset(22f * u, 18f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
         drawLine(color, Offset(6f * u, 22f * u), Offset(18f * u, 22f * u), strokeWidth = 2.0f * u, cap = StrokeCap.Round)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun KineticCountdownText(
+    value: String,
+    color: Color,
+    urgent: Boolean
+) {
+    val style = MaterialTheme.typography.headlineSmall.copy(
+        fontSize = if (urgent) 27.sp else 25.sp,
+        fontWeight = if (urgent) FontWeight.Black else FontWeight.ExtraBold,
+        fontFeatureSettings = "tnum",
+        letterSpacing = if (urgent) (-0.8).sp else (-0.5).sp
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        value.forEach { ch ->
+            if (ch == ':') {
+                Text(text = ":", color = color.copy(alpha = 0.72f), style = style)
+            } else {
+                AnimatedContent(
+                    targetState = ch,
+                    transitionSpec = {
+                        (slideInVertically { it / 2 } + fadeIn()) togetherWith
+                            (slideOutVertically { -it / 2 } + fadeOut())
+                    },
+                    label = "countdown_digit"
+                ) { digit ->
+                    Text(text = digit.toString(), color = color, style = style)
+                }
+            }
+        }
     }
 }

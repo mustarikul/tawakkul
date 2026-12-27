@@ -1,6 +1,6 @@
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { BarChart3, BellRing, Clock, Compass, Settings, Wifi } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { M3_FAST_SPRING, M3_SPATIAL_SPRING } from './components/ExpressiveShapes';
 import { PhoneQibla } from './components/PhoneQibla';
 import { PhoneSettings } from './components/PhoneSettings';
@@ -105,6 +105,9 @@ function loadTrackingStartDate(): string {
 
 export default function App() {
   const [tab, setTab] = useState<PhoneTab>('today');
+  const [navCompact, setNavCompact] = useState(false);
+  const lastScrollTopRef = useRef(0);
+  const phoneScrollRef = useRef<HTMLDivElement | null>(null);
   const [scene, setScene] = useState<ScenePreviewId>('live');
   const [settings, setSettings] = useState<UserSettings>(loadSettings);
   const [prayerLog, setPrayerLog] = useState<PrayerLog>(loadLog);
@@ -429,7 +432,18 @@ export default function App() {
                   </AnimatePresence>
 
                   {/* Scrollable Phone Content flows edge-to-edge behind, around & beneath the floating pill */}
-                  <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-24">
+                  <div
+                    ref={phoneScrollRef}
+                    onScroll={(e) => {
+                      const cur = e.currentTarget.scrollTop;
+                      const delta = cur - lastScrollTopRef.current;
+                      if (cur < 36) setNavCompact(false);
+                      else if (delta > 12) setNavCompact(true);
+                      else if (delta < -12) setNavCompact(false);
+                      lastScrollTopRef.current = cur;
+                    }}
+                    className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-24"
+                  >
                     <AnimatePresence mode="wait">
                       <motion.div
                         key={tab}
@@ -513,14 +527,19 @@ export default function App() {
                             transition={M3_FAST_SPRING}
                             onClick={() => {
                               if (!active) {
-                                haptics.tick();
+                                haptics.press();
+                                setNavCompact(false);
+                                lastScrollTopRef.current = 0;
+                                if (phoneScrollRef.current) phoneScrollRef.current.scrollTop = 0;
                                 setTab(item.id);
+                              } else {
+                                haptics.tick();
                               }
                             }}
                             aria-label={item.label}
                             title={item.label}
                             className={`relative flex h-[46px] items-center justify-center rounded-full cursor-pointer whitespace-nowrap ${
-                              active ? 'px-4' : 'w-[46px]'
+                              active && !navCompact ? 'px-4' : 'w-[46px]'
                             }`}
                             style={{
                               color: active
@@ -538,7 +557,7 @@ export default function App() {
                             ) : null}
                             <Icon className="relative z-10 h-5 w-5 shrink-0" />
                             <AnimatePresence initial={false} mode="popLayout">
-                              {active ? (
+                              {active && !navCompact ? (
                                 <motion.span
                                   key={`${item.id}-label`}
                                   initial={{ opacity: 0, width: 0, marginLeft: 0 }}

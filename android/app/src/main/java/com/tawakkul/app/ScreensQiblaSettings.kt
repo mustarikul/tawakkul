@@ -6,9 +6,11 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,6 +88,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -112,29 +116,56 @@ enum class UpdateUiState {
     ERROR
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier {
+fun Modifier.noRippleClickable(
+    pressScale: Float = 0.94f,
+    onClick: () -> Unit
+): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
-    return this.clickable(
-        interactionSource = interactionSource,
-        indication = null,
-        onClick = onClick
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "press_bounce"
     )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Modifier.noRippleCombinedClickable(
+    pressScale: Float = 0.93f,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ): Modifier {
     val interactionSource = remember { MutableInteractionSource() }
-    return this.combinedClickable(
-        interactionSource = interactionSource,
-        indication = null,
-        onClick = onClick,
-        onLongClick = onLongClick
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScale else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "combined_press_bounce"
     )
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -202,10 +233,25 @@ fun ExpressiveQiblaScreen(
 
     val activeHeading = if (hasSensor) sensorAzimuth else manualHeading
     val rawDiff = ((bearing.toFloat() - activeHeading + 540f) % 360f) - 180f
-    val aligned = abs(rawDiff) <= 6f
-    LaunchedEffect(aligned) {
-        if (aligned && !wasAligned) TawakkulHaptics.confirm(view)
-        wasAligned = aligned
+    val absDiff = abs(rawDiff)
+    val aligned = absDiff <= 6f
+    val proximityTier = when {
+        aligned -> 3
+        absDiff <= 8f -> 2
+        absDiff <= 15f -> 1
+        else -> 0
+    }
+    var lastTier by remember { mutableIntStateOf(0) }
+    LaunchedEffect(proximityTier) {
+        if (proximityTier > lastTier) {
+            when (proximityTier) {
+                3 -> TawakkulHaptics.confirm(view)
+                2 -> TawakkulHaptics.segment(view)
+                1 -> TawakkulHaptics.tick(view)
+            }
+        }
+        lastTier = proximityTier
+        wasAligned = proximityTier == 3
     }
     val smoothArrowAngle by animateFloatAsState(
         targetValue = bearing.toFloat() - activeHeading,
@@ -217,12 +263,28 @@ fun ExpressiveQiblaScreen(
         if (aligned) sc.inTime else MaterialTheme.colorScheme.primary,
         label = "hub_color"
     )
+    val hubScale by animateFloatAsState(
+        targetValue = when (proximityTier) {
+            3 -> 1.10f
+            2 -> 1.05f
+            1 -> 1.02f
+            else -> 1f
+        },
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "hub_scale"
+    )
     val dialSpin = rememberInfiniteTransition(label = "qibla_spin")
     val spinDeg by dialSpin.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(48000, easing = LinearEasing), RepeatMode.Restart),
         label = "qibla_spin_deg"
+    )
+    val proximityPulse by dialSpin.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "qibla_pulse"
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -272,13 +334,29 @@ fun ExpressiveQiblaScreen(
                         }
                     }
 
+                    val activeScale = hubScale * (if (proximityTier in 1..2) proximityPulse else 1f)
                     Box(
                         modifier = Modifier
                             .size(162.dp)
-                            .rotate(spinDeg)
-                            .clip(MaterialShapes.Cookie12Sided.toShape())
-                            .background(hubColor)
-                    )
+                            .graphicsLayer {
+                                scaleX = activeScale
+                                scaleY = activeScale
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Crossfade(targetState = aligned, label = "qibla_hub_morph") { isAligned ->
+                            Box(
+                                modifier = Modifier
+                                    .size(162.dp)
+                                    .rotate(if (isAligned) -spinDeg else spinDeg)
+                                    .clip(
+                                        if (isAligned) MaterialShapes.SoftBurst.toShape()
+                                        else MaterialShapes.Cookie12Sided.toShape()
+                                    )
+                                    .background(hubColor)
+                            )
+                        }
+                    }
 
                     Icon(
                         imageVector = Icons.Rounded.Navigation,
@@ -766,41 +844,15 @@ fun ExpressiveSettingsScreen(
                     }
                 }
 
-                // Madhab 2-column pill buttons
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
+                // Madhab connected button group
+                SegmentedPillTrack(
+                    options = listOf(
                         Madhab.SHAFI to "Shafi'i (1×)",
                         Madhab.HANAFI to "Hanafi (2×)"
-                    ).forEach { (m, label) ->
-                        val active = madhab == m
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (active) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceContainerLow
-                                )
-                                .noRippleClickable {
-                                    TawakkulHaptics.segment(view)
-                                    onMadhab(m)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
+                    ),
+                    selected = madhab,
+                    onSelect = onMadhab
+                )
             }
         }
 
@@ -876,35 +928,14 @@ fun ExpressiveSettingsScreen(
                             )
                         }
 
-                        // 5-10-15-20-30 minute pills
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(5, 10, 15, 20, 30).forEach { mins ->
-                                val active = reminderMinutes == mins
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(38.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(
-                                            if (active) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceContainerLow
-                                        )
-                                        .noRippleClickable {
-                                            TawakkulHaptics.segment(view)
-                                            onReminderMinutes(mins)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = if (langBn) PrayerEngine.bnDigits(mins.toString()) else "$mins",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (active) MaterialTheme.colorScheme.onPrimary
-                                        else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
+                        // 5-10-15-20-30 connected button group
+                        SegmentedPillTrack(
+                            options = listOf(5, 10, 15, 20, 30).map { mins ->
+                                mins to (if (langBn) PrayerEngine.bnDigits(mins.toString()) else "$mins")
+                            },
+                            selected = reminderMinutes,
+                            onSelect = onReminderMinutes
+                        )
 
                         SegmentedPillTrack(
                             options = listOf(
@@ -1302,6 +1333,7 @@ fun ExpressiveSettingsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> SegmentedPillTrack(
     options: List<Pair<T, String>>,
@@ -1310,30 +1342,51 @@ private fun <T> SegmentedPillTrack(
 ) {
     val view = LocalView.current
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        options.forEach { (value, label) ->
+        options.forEachIndexed { idx, (value, label) ->
             val active = value == selected
+            val isFirst = idx == 0
+            val isLast = idx == options.lastIndex
+            val startR by animateDpAsState(
+                targetValue = if (active || isFirst) 22.dp else 7.dp,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "conn_start_r"
+            )
+            val endR by animateDpAsState(
+                targetValue = if (active || isLast) 22.dp else 7.dp,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "conn_end_r"
+            )
+            val weight by animateFloatAsState(
+                targetValue = if (active) 1.15f else 1f,
+                animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                label = "conn_weight"
+            )
             val bg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                 label = "seg_bg"
             )
             val fg by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                targetValue = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                 label = "seg_fg"
+            )
+            val shape = RoundedCornerShape(
+                topStart = startR,
+                bottomStart = startR,
+                topEnd = endR,
+                bottomEnd = endR
             )
             Box(
                 modifier = Modifier
-                    .weight(1f)
-                    .height(36.dp)
-                    .clip(CircleShape)
+                    .weight(weight)
+                    .height(40.dp)
+                    .clip(shape)
                     .background(bg)
-                    .noRippleClickable {
+                    .noRippleClickable(pressScale = 0.93f) {
                         if (value != selected) {
                             TawakkulHaptics.segment(view)
                             onSelect(value)
@@ -1346,9 +1399,10 @@ private fun <T> SegmentedPillTrack(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
                     color = fg,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

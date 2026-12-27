@@ -172,58 +172,25 @@ export function PhoneSettings({
       {/* Color & Theme Block */}
       <section className="rounded-[28px] p-4 m3-tonal-high space-y-3">
         <p className="text-xs font-bold m3-text-muted">{t.settings.themeMode}</p>
-        <div className="grid grid-cols-3 gap-1 rounded-full p-1 m3-tonal-low">
-          {(['system', 'light', 'dark'] as ThemeMode[]).map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => onUpdate({ themeMode: m })}
-              className="relative h-9 rounded-full text-xs font-bold cursor-pointer"
-              style={{
-                color: settings.themeMode === m ? 'var(--m3-on-primary)' : 'var(--m3-on-surface)',
-              }}
-            >
-              {settings.themeMode === m ? (
-                <motion.span
-                  layoutId="ps-theme-pill"
-                  transition={M3_FAST_SPRING}
-                  className="absolute inset-0 rounded-full"
-                  style={{ backgroundColor: 'var(--m3-primary)' }}
-                />
-              ) : null}
-              <span className="relative z-10">{t.settings[m]}</span>
-            </button>
-          ))}
-        </div>
+        <ConnectedGroup
+          options={(['system', 'light', 'dark'] as ThemeMode[]).map((m) => ({
+            id: m,
+            label: t.settings[m],
+          }))}
+          value={settings.themeMode}
+          onChange={(m) => onUpdate({ themeMode: m })}
+        />
 
         <p className="text-xs font-bold m3-text-muted pt-1">{t.settings.colorSource}</p>
-        <div className="grid grid-cols-3 gap-1 rounded-full p-1 m3-tonal-low">
-          {([
+        <ConnectedGroup
+          options={[
             { id: 'system' as ColorSource, label: t.settings.system },
             { id: 'prayer_time' as ColorSource, label: t.settings.prayerTimeColor },
             { id: 'custom' as ColorSource, label: t.settings.customColor },
-          ]).map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => onUpdate({ colorSource: o.id })}
-              className="relative h-9 rounded-full px-1 text-xs font-bold truncate cursor-pointer"
-              style={{
-                color: settings.colorSource === o.id ? 'var(--m3-on-primary)' : 'var(--m3-on-surface)',
-              }}
-            >
-              {settings.colorSource === o.id ? (
-                <motion.span
-                  layoutId="ps-color-pill"
-                  transition={M3_FAST_SPRING}
-                  className="absolute inset-0 rounded-full"
-                  style={{ backgroundColor: 'var(--m3-primary)' }}
-                />
-              ) : null}
-              <span className="relative z-10">{o.label}</span>
-            </button>
-          ))}
-        </div>
+          ]}
+          value={settings.colorSource}
+          onChange={(c) => onUpdate({ colorSource: c })}
+        />
 
         {settings.colorSource === 'prayer_time' ? (
           <div className="flex flex-wrap gap-1.5 pt-1">
@@ -273,44 +240,23 @@ export function PhoneSettings({
 
       {/* Language & Font Size */}
       <section className="rounded-[28px] p-4 m3-tonal-high space-y-3">
-        <div className="grid grid-cols-2 gap-1 rounded-full p-1 m3-tonal-low">
-          {([
+        <ConnectedGroup
+          options={[
             { id: 'en' as LanguageId, label: 'English' },
             { id: 'bn' as LanguageId, label: 'বাংলা' },
-          ]).map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              onClick={() => onUpdate({ language: l.id })}
-              className="h-9 rounded-full text-xs font-bold cursor-pointer"
-              style={
-                settings.language === l.id
-                  ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                  : undefined
-              }
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
+          ]}
+          value={settings.language}
+          onChange={(l) => onUpdate({ language: l })}
+        />
 
-        <div className="grid grid-cols-3 gap-1 rounded-full p-1 m3-tonal-low">
-          {(['small', 'standard', 'large'] as FontSizeId[]).map((sz) => (
-            <button
-              key={sz}
-              type="button"
-              onClick={() => onUpdate({ fontSize: sz })}
-              className="h-9 rounded-full text-xs font-bold cursor-pointer"
-              style={
-                settings.fontSize === sz
-                  ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                  : undefined
-              }
-            >
-              {t.settings[sz]}
-            </button>
-          ))}
-        </div>
+        <ConnectedGroup
+          options={(['small', 'standard', 'large'] as FontSizeId[]).map((sz) => ({
+            id: sz,
+            label: t.settings[sz],
+          }))}
+          value={settings.fontSize}
+          onChange={(sz) => onUpdate({ fontSize: sz })}
+        />
       </section>
 
       {/* Location, Method & Madhab */}
@@ -383,26 +329,14 @@ export function PhoneSettings({
           ))}
         </select>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          {([
+        <ConnectedGroup
+          options={[
             { id: 'shafi' as MadhabId, label: "Shafi'i (1×)" },
             { id: 'hanafi' as MadhabId, label: 'Hanafi (2×)' },
-          ]).map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              onClick={() => onUpdate({ madhab: m.id })}
-              className="h-9 rounded-full text-xs font-bold cursor-pointer"
-              style={
-                settings.madhab === m.id
-                  ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                  : { backgroundColor: 'var(--m3-surface-container-low)' }
-              }
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+          ]}
+          value={settings.madhab}
+          onChange={(m) => onUpdate({ madhab: m })}
+        />
       </section>
 
       {/* Optional Waqt-End Reminders */}
@@ -432,7 +366,7 @@ export function PhoneSettings({
             onClick={() => {
               const next = !settings.reminderEnabled;
               if (next) haptics.confirm();
-              else haptics.tick();
+              else haptics.segment();
               onUpdate({ reminderEnabled: next });
             }}
             className="relative flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer"
@@ -464,41 +398,23 @@ export function PhoneSettings({
                 {formatNumber(settings.reminderMinutesBefore, lang)}m
               </span>
             </div>
-            <div className="grid grid-cols-5 gap-1">
-              {[5, 10, 15, 20, 30].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => onUpdate({ reminderMinutesBefore: m })}
-                  className="h-9 rounded-2xl text-[11px] font-bold font-mono-num cursor-pointer"
-                  style={
-                    settings.reminderMinutesBefore === m
-                      ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                      : { backgroundColor: 'var(--m3-surface-container-low)' }
-                  }
-                >
-                  {formatNumber(m, lang)}
-                </button>
-              ))}
-            </div>
+            <ConnectedGroup
+              options={[5, 10, 15, 20, 30].map((m) => ({
+                id: m,
+                label: formatNumber(m, lang),
+              }))}
+              value={settings.reminderMinutesBefore}
+              onChange={(m) => onUpdate({ reminderMinutesBefore: m })}
+            />
 
-            <div className="grid grid-cols-3 gap-1 rounded-full p-1 m3-tonal-low">
-              {(['sound', 'vibrate', 'silent'] as ReminderAlertMode[]).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => onUpdate({ reminderMode: mode })}
-                  className="h-8 rounded-full text-[11px] font-bold cursor-pointer"
-                  style={
-                    settings.reminderMode === mode
-                      ? { backgroundColor: 'var(--m3-primary)', color: 'var(--m3-on-primary)' }
-                      : undefined
-                  }
-                >
-                  {t.settings[mode]}
-                </button>
-              ))}
-            </div>
+            <ConnectedGroup
+              options={(['sound', 'vibrate', 'silent'] as ReminderAlertMode[]).map((mode) => ({
+                id: mode,
+                label: t.settings[mode],
+              }))}
+              value={settings.reminderMode}
+              onChange={(mode) => onUpdate({ reminderMode: mode })}
+            />
 
             {/* Notification Tone Picker */}
             <div className="grid grid-cols-2 gap-1.5">
@@ -507,7 +423,7 @@ export function PhoneSettings({
                   key={tone.id}
                   type="button"
                   onClick={() => {
-                    haptics.tick();
+                    haptics.segment();
                     onUpdate({ notificationTone: tone.id as NotificationToneId });
                     playNotificationPreview(
                       'sound',
@@ -705,6 +621,57 @@ export function PhoneSettings({
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+function ConnectedGroup<T extends string | number>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ id: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="flex w-full gap-[3px]">
+      {options.map((opt, idx) => {
+        const active = opt.id === value;
+        const isFirst = idx === 0;
+        const isLast = idx === options.length - 1;
+        return (
+          <motion.button
+            key={String(opt.id)}
+            type="button"
+            whileTap={{ scale: 0.93 }}
+            animate={{
+              flexGrow: active ? 1.15 : 1,
+              borderTopLeftRadius: active || isFirst ? 22 : 7,
+              borderBottomLeftRadius: active || isFirst ? 22 : 7,
+              borderTopRightRadius: active || isLast ? 22 : 7,
+              borderBottomRightRadius: active || isLast ? 22 : 7,
+            }}
+            transition={M3_FAST_SPRING}
+            onClick={() => {
+              if (opt.id !== value) {
+                haptics.segment();
+                onChange(opt.id);
+              } else {
+                haptics.tick();
+              }
+            }}
+            className="h-10 basis-0 px-1.5 text-xs truncate cursor-pointer"
+            style={{
+              backgroundColor: active ? 'var(--m3-primary)' : 'var(--m3-surface-container-low)',
+              color: active ? 'var(--m3-on-primary)' : 'var(--m3-on-surface)',
+              fontWeight: active ? 800 : 600,
+            }}
+          >
+            {opt.label}
+          </motion.button>
+        );
+      })}
     </div>
   );
 }

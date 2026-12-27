@@ -9,7 +9,7 @@ import {
   Sunset,
   XCircle,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
 import { haptics } from '../lib/audio';
 import {
@@ -93,6 +93,12 @@ export function PhoneToday({
   const [expandedWaqt, setExpandedWaqt] = useState<WaqtId | null>(current.activeWaqt);
 
   const solar = useMemo(() => getSolarArcPosition(now, schedule), [now, schedule]);
+  const allFiveInTime = WAQT_ORDER.every((w) => todayLog[w] === 'in_time');
+  const prevAllFiveRef = useRef(allFiveInTime);
+  useEffect(() => {
+    if (allFiveInTime && !prevAllFiveRef.current) haptics.confirm();
+    prevAllFiveRef.current = allFiveInTime;
+  }, [allFiveInTime]);
 
   const gregorianStr = `${t.days[now.getDay()].slice(0, 3)}, ${formatNumber(now.getDate(), lang)} ${t.months[now.getMonth()].slice(0, 3)}`;
   const hijriStr = `${formatNumber(schedule.hijri.day, lang)} ${t.hijriMonths[schedule.hijri.monthIndex]} ${formatNumber(schedule.hijri.year, lang)}`;
@@ -144,6 +150,7 @@ export function PhoneToday({
         solar={solar}
         isFriday={schedule.isFriday}
         isDark={isDark}
+        allFiveInTime={allFiveInTime}
         lang={lang}
         t={t}
         onQuickLog={() => {
@@ -224,18 +231,21 @@ export function PhoneToday({
           const StatusIcon = status ? STATUS_ICONS[status] : Clock3;
           const colors = status ? getStatusColors(status) : null;
 
-          const shapeClass = isExpanded
-            ? 'rounded-[26px]'
-            : `${isFirst ? 'rounded-t-[26px]' : 'rounded-t-[10px]'} ${
-                isLast ? 'rounded-b-[26px]' : 'rounded-b-[10px]'
-              }`;
+          const topR = isExpanded || isFirst ? 26 : 10;
+          const bottomR = isExpanded || isLast ? 26 : 10;
 
           return (
             <motion.div
               key={waqt}
               layout
+              animate={{
+                borderTopLeftRadius: topR,
+                borderTopRightRadius: topR,
+                borderBottomLeftRadius: bottomR,
+                borderBottomRightRadius: bottomR,
+              }}
               transition={M3_SPATIAL_SPRING}
-              className={`overflow-hidden ${shapeClass}`}
+              className="overflow-hidden"
               style={
                 isCurrent
                   ? {
@@ -248,8 +258,10 @@ export function PhoneToday({
                     }
               }
             >
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.98 }}
+                transition={M3_FAST_SPRING}
                 onClick={() => {
                   haptics.segment();
                   setExpandedWaqt(isExpanded ? null : waqt);
@@ -257,10 +269,11 @@ export function PhoneToday({
                 className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <span
+                  <motion.span
+                    animate={{ borderRadius: isCurrent || isExpanded ? 18 : 12 }}
+                    transition={M3_FAST_SPRING}
                     className="flex h-9 w-9 items-center justify-center font-display text-sm font-extrabold shrink-0"
                     style={{
-                      borderRadius: isCurrent ? '999px' : '12px',
                       backgroundColor: isCurrent
                         ? 'var(--m3-primary)'
                         : 'var(--m3-surface-container-low)',
@@ -268,7 +281,7 @@ export function PhoneToday({
                     }}
                   >
                     {getWaqtLabel(waqt, schedule.isFriday, t.waqts, t.jumma).slice(0, 1)}
-                  </span>
+                  </motion.span>
                   <div className="min-w-0">
                     <p className="font-display text-sm font-bold leading-tight truncate">
                       {getWaqtLabel(waqt, schedule.isFriday, t.waqts, t.jumma)}
@@ -300,7 +313,7 @@ export function PhoneToday({
                     }}
                   />
                 </div>
-              </button>
+              </motion.button>
 
               <AnimatePresence initial={false}>
                 {isExpanded ? (

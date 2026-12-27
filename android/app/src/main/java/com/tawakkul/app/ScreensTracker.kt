@@ -1,8 +1,10 @@
 package com.tawakkul.app
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -28,17 +30,23 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,7 +66,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ExpressiveTrackerScreen(
     nowMs: Long,
@@ -73,9 +81,11 @@ fun ExpressiveTrackerScreen(
 ) {
     val view = LocalView.current
     var days by remember { mutableIntStateOf(7) }
+    var sheetDateKey by remember { mutableStateOf<String?>(null) }
     val sc = statusColors(darkTheme)
     val sdfKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
     val sdfDay = remember { SimpleDateFormat("EE d", Locale.getDefault()) }
+    val sdfFull = remember { SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()) }
 
     fun effectiveStatus(dateKey: String, waqt: WaqtId, isToday: Boolean): PrayerStatus? {
         val key = "${dateKey}_${waqt.name}"
@@ -159,8 +169,17 @@ fun ExpressiveTrackerScreen(
         label = "spin_angle"
     )
 
+    val isMilestone = streak >= 7 && (streak % 7 == 0 || streak >= 30)
+    var lastMilestoneStreak by remember { mutableIntStateOf(streak) }
+    LaunchedEffect(streak) {
+        if (streak > lastMilestoneStreak && (streak == 7 || streak == 14 || streak == 21 || streak == 30)) {
+            TawakkulHaptics.confirm(view)
+        }
+        lastMilestoneStreak = streak
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Header + animated 7d / 30d pill toggle
+        // Header + connected 7d / 30d expressive button group
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -172,36 +191,46 @@ fun ExpressiveTrackerScreen(
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = CircleShape
-            ) {
-                Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(7, 30).forEach { range ->
-                        val active = days == range
-                        val bg by animateColorAsState(
-                            if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            label = "range_bg"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(bg)
-                                .noRippleClickable {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(7, 30).forEachIndexed { idx, range ->
+                    val active = days == range
+                    val startR by animateDpAsState(
+                        targetValue = if (active || idx == 0) 20.dp else 6.dp,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        label = "range_sr"
+                    )
+                    val endR by animateDpAsState(
+                        targetValue = if (active || idx == 1) 20.dp else 6.dp,
+                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                        label = "range_er"
+                    )
+                    val bg by animateColorAsState(
+                        targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                        label = "range_bg"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(topStart = startR, bottomStart = startR, topEnd = endR, bottomEnd = endR))
+                            .background(bg)
+                            .noRippleClickable(pressScale = 0.92f) {
+                                if (days != range) {
                                     TawakkulHaptics.segment(view)
                                     days = range
+                                } else {
+                                    TawakkulHaptics.tick(view)
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (langBn) "${PrayerEngine.bnDigits(range.toString())} দিন" else "${range}d",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (langBn) "${PrayerEngine.bnDigits(range.toString())} দিন" else "${range}d",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
@@ -220,13 +249,18 @@ fun ExpressiveTrackerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(86.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(84.dp)
-                                .rotate(spinAngle)
-                                .clip(MaterialShapes.Cookie9Sided.toShape())
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
+                        Crossfade(targetState = isMilestone, label = "streak_shape_morph") { milestone ->
+                            Box(
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .rotate(if (milestone) -spinAngle else spinAngle)
+                                    .clip(
+                                        if (milestone) MaterialShapes.SoftBurst.toShape()
+                                        else MaterialShapes.Cookie9Sided.toShape()
+                                    )
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
@@ -245,7 +279,11 @@ fun ExpressiveTrackerScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = if (langBn) "ধারাবাহিকতা (দিন)" else "Streak (days)",
+                        text = if (isMilestone) {
+                            if (langBn) "দারুণ ধারাবাহিকতা!" else "Milestone streak!"
+                        } else {
+                            if (langBn) "ধারাবাহিকতা (দিন)" else "Streak (days)"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -503,9 +541,16 @@ fun ExpressiveTrackerScreen(
                     ) {
                         Text(
                             text = label,
-                            modifier = Modifier.width(52.dp),
+                            modifier = Modifier
+                                .width(52.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .noRippleClickable(pressScale = 0.9f) {
+                                    TawakkulHaptics.segment(view)
+                                    sheetDateKey = dateKey
+                                }
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
                             color = if (isToday) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -558,6 +603,170 @@ fun ExpressiveTrackerScreen(
                                     PrayerStatus.QAZA -> Icon(Icons.Rounded.AccessTime, null, tint = cellFg, modifier = Modifier.size(14.dp))
                                     PrayerStatus.MISSED -> Icon(Icons.Rounded.Close, null, tint = cellFg, modifier = Modifier.size(16.dp))
                                     null -> Box(Modifier.size(if (locked) 4.dp else 5.dp).clip(CircleShape).background(cellFg.copy(alpha = if (locked) 0.3f else 0.4f)))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    sheetDateKey?.let { dateKey ->
+        val isToday = dateKey == schedule.dateKey
+        val parsedCal = remember(dateKey) {
+            Calendar.getInstance().apply {
+                runCatching { sdfKey.parse(dateKey) }.getOrNull()?.let { time = it }
+            }
+        }
+        val isFriday = parsedCal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
+        val (hDay, hMonth, hYear) = remember(dateKey) { PrayerEngine.gregorianToHijri(parsedCal) }
+        val hijriLabel = "$hDay ${PrayerEngine.hijriMonthsEn[hMonth]} $hYear"
+        val gregLabel = remember(dateKey) { sdfFull.format(parsedCal.time) }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+        ModalBottomSheet(
+            onDismissRequest = { sheetDateKey = null },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column {
+                    Text(
+                        text = if (langBn) PrayerEngine.bnDigits(gregLabel) else gregLabel,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (langBn) PrayerEngine.bnDigits(hijriLabel) else hijriLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                WaqtId.entries.forEach { w ->
+                    val eff = effectiveStatus(dateKey, w, isToday)
+                    val explicit = prayerLog["${dateKey}_${w.name}"]
+                    val locked = isToday && !PrayerEngine.isWaqtStarted(w, nowMs, schedule)
+                    val timeStr = if (isToday) {
+                        val ms = when (w) {
+                            WaqtId.FAJR -> schedule.fajr
+                            WaqtId.DHUHR -> schedule.dhuhr
+                            WaqtId.ASR -> schedule.asr
+                            WaqtId.MAGHRIB -> schedule.maghrib
+                            WaqtId.ISHA -> schedule.isha
+                        }
+                        PrayerEngine.formatTimeLocalized(ms, langBn)
+                    } else null
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = PrayerEngine.waqtLabel(w, isFriday, langBn),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                timeStr?.let {
+                                    Text(
+                                        text = it,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            if (!locked && eff != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .noRippleClickable(pressScale = 0.9f) {
+                                            TawakkulHaptics.tick(view)
+                                            onClearStatus(dateKey, w)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = "Clear",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (langBn) "খালি" else "Blank",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        if (locked) {
+                            Text(
+                                text = if (langBn) "ওয়াক্ত এখনও শুরু হয়নি" else "Not started yet",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                PrayerStatus.entries.forEachIndexed { idx, st ->
+                                    val selected = explicit == st || (explicit == null && eff == st)
+                                    val startR by animateDpAsState(
+                                        targetValue = if (selected || idx == 0) 18.dp else 6.dp,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                        label = "sheet_sr"
+                                    )
+                                    val endR by animateDpAsState(
+                                        targetValue = if (selected || idx == PrayerStatus.entries.lastIndex) 18.dp else 6.dp,
+                                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+                                        label = "sheet_er"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(topStart = startR, bottomStart = startR, topEnd = endR, bottomEnd = endR))
+                                            .background(if (selected) statusSolid(st, darkTheme) else statusContainer(st, darkTheme))
+                                            .noRippleClickable(pressScale = 0.92f) {
+                                                TawakkulHaptics.forStatus(view, st)
+                                                onSetStatus(dateKey, w, st)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (langBn) st.displayBn else st.displayEn,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) statusOnSolid(st, darkTheme) else statusOnContainer(st, darkTheme)
+                                        )
+                                    }
                                 }
                             }
                         }

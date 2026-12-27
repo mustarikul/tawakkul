@@ -24,15 +24,23 @@ export function PhoneQibla({ city, lang, t }: PhoneQiblaProps) {
   const wasAlignedRef = useRef(false);
 
   const delta = ((bearing - heading + 540) % 360) - 180;
-  const aligned = Math.abs(delta) <= 4;
+  const absDelta = Math.abs(delta);
+  const aligned = absDelta <= 4;
+  const proximityTier = aligned ? 3 : absDelta <= 8 ? 2 : absDelta <= 15 ? 1 : 0;
 
   const scallopDial = useMemo(() => buildScallopPath(110, 110, 106, 96, 16), []);
-  const coreBurst = useMemo(() => buildScallopPath(50, 50, 48, 38, aligned ? 12 : 8), [aligned]);
+  const coreBurst = useMemo(
+    () => buildScallopPath(50, 50, 48, aligned ? 34 : 38, aligned ? 16 : 8),
+    [aligned]
+  );
 
   useEffect(() => {
-    if (aligned && !wasAlignedRef.current) triggerHaptic([16, 26, 16]);
+    const prev = wasAlignedRef.current ? 3 : 0;
+    if (proximityTier > prev && proximityTier === 3) triggerHaptic([16, 26, 22]);
+    else if (proximityTier === 2 && !wasAlignedRef.current) triggerHaptic(18);
+    else if (proximityTier === 1 && !wasAlignedRef.current) triggerHaptic(12);
     wasAlignedRef.current = aligned;
-  }, [aligned]);
+  }, [aligned, proximityTier]);
 
   useEffect(() => {
     if (!sensorOn) return;
@@ -129,7 +137,10 @@ export function PhoneQibla({ city, lang, t }: PhoneQiblaProps) {
 
           {/* Morphing Center Starburst */}
           <motion.div
-            animate={{ scale: aligned ? 1.09 : 1, rotate: aligned ? 15 : 0 }}
+            animate={{
+              scale: proximityTier === 3 ? 1.11 : proximityTier === 2 ? 1.06 : proximityTier === 1 ? 1.03 : 1,
+              rotate: aligned ? 15 : 0,
+            }}
             transition={M3_SPATIAL_SPRING}
             className="relative z-10 flex h-24 w-24 items-center justify-center"
           >

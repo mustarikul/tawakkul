@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Moon, Sun } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TranslationPack } from '../lib/i18n';
@@ -205,6 +205,7 @@ export function CelestialSunArcDial({
   solar,
   isFriday = false,
   isDark = false,
+  allFiveInTime = false,
   lang,
   t,
   onQuickLog,
@@ -220,12 +221,14 @@ export function CelestialSunArcDial({
   };
   isFriday?: boolean;
   isDark?: boolean;
+  allFiveInTime?: boolean;
   lang: LanguageId;
   t: TranslationPack;
   onQuickLog: () => void;
 }) {
   const isProhibited = Boolean(current.prohibited);
   const isNafl = current.isNafl && !isProhibited;
+  const isUrgent = !isProhibited && !isNafl && current.remainingMs > 0 && current.remainingMs <= 15 * 60_000;
   const activeTitle = isProhibited
     ? current.prohibited === 'sunrise'
       ? `${t.extras.sunrise} (${t.hero.prohibitedTitle.split(' ')[0]})`
@@ -238,8 +241,8 @@ export function CelestialSunArcDial({
   const nextTitle = getWaqtLabel(current.nextWaqt, isFriday, t.waqts, t.jumma);
 
   const scallopPath = useMemo(
-    () => buildScallopPath(100, 100, 96, 87, 12),
-    []
+    () => buildScallopPath(100, 100, 96, allFiveInTime ? 80 : 87, allFiveInTime ? 16 : 12),
+    [allFiveInTime]
   );
 
   // Exact quadratic Bézier curve B(t) = (1-t)²P0 + 2(1-t)tP1 + t²P2
@@ -302,11 +305,18 @@ export function CelestialSunArcDial({
         </div>
 
         <span
-          className="rounded-full px-3 py-1 font-mono-num text-[11px] font-bold"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--m3-primary) 16%, transparent)',
-            color: 'var(--m3-on-primary-container)',
-          }}
+          className="rounded-full px-3 py-1 font-mono-num text-[11px] font-bold transition-colors"
+          style={
+            isUrgent
+              ? {
+                  backgroundColor: 'var(--status-missed-container)',
+                  color: 'var(--status-missed-on-container)',
+                }
+              : {
+                  backgroundColor: 'color-mix(in srgb, var(--m3-primary) 16%, transparent)',
+                  color: 'var(--m3-on-primary-container)',
+                }
+          }
         >
           {formatNumber(Math.round(current.progress * 100), lang)}%
         </span>
@@ -394,7 +404,8 @@ export function CelestialSunArcDial({
         {/* Breathing Scalloped Centerpiece */}
         <motion.button
           type="button"
-          whileTap={{ scale: 0.94 }}
+          animate={allFiveInTime ? { scale: [1, 1.09, 1] } : { scale: 1 }}
+          whileTap={{ scale: 0.93 }}
           whileHover={{ scale: 1.02 }}
           transition={M3_SPATIAL_SPRING}
           onClick={onQuickLog}
@@ -406,22 +417,35 @@ export function CelestialSunArcDial({
             className="absolute inset-0 h-full w-full m3-spin-slow"
             aria-hidden="true"
           >
-            <path d={scallopPath} fill="var(--m3-primary)" />
+            <path
+              d={scallopPath}
+              fill={allFiveInTime ? 'var(--status-in-time)' : 'var(--m3-primary)'}
+              style={{ transition: 'fill 260ms ease' }}
+            />
           </svg>
           <div
             className="relative z-10 flex flex-col items-center justify-center text-center px-2"
-            style={{ color: 'var(--m3-on-primary)' }}
+            style={{ color: allFiveInTime ? 'var(--status-in-time-fg)' : 'var(--m3-on-primary)' }}
           >
-            <span className="text-[10px] font-semibold tracking-wide opacity-85">
-              {isProhibited
-                ? t.hero.prohibitedTitle.split(' ')[0]
-                : isNafl
-                  ? t.nafl
-                  : t.hero.timeRemaining}
+            <span className={`text-[10px] tracking-wide opacity-90 ${allFiveInTime || isUrgent ? 'font-extrabold' : 'font-semibold'}`}>
+              {allFiveInTime
+                ? lang === 'bn'
+                  ? '৫/৫ সম্পন্ন ✓'
+                  : '5/5 Complete ✓'
+                : isProhibited
+                  ? t.hero.prohibitedTitle.split(' ')[0]
+                  : isNafl
+                    ? t.nafl
+                    : isUrgent
+                      ? lang === 'bn'
+                        ? 'শীঘ্রই শেষ'
+                        : 'Ending soon'
+                      : t.hero.timeRemaining}
             </span>
-            <span className="mt-0.5 font-display font-extrabold text-[26px] leading-none tabular-nums">
-              {formatDurationHMS(current.remainingMs, lang)}
-            </span>
+            <KineticCountdown
+              value={formatDurationHMS(current.remainingMs, lang)}
+              urgent={isUrgent}
+            />
             <span className="mt-1.5 text-[10px] font-semibold opacity-90">
               {t.hero.nextWaqt}: {nextTitle}
             </span>
@@ -441,6 +465,39 @@ export function CelestialSunArcDial({
         </div>
       ) : null}
     </motion.section>
+  );
+}
+
+export function KineticCountdown({ value, urgent = false }: { value: string; urgent?: boolean }) {
+  return (
+    <span
+      className={`mt-0.5 inline-flex items-center font-display leading-none tabular-nums ${
+        urgent ? 'text-[27px] font-black tracking-tight' : 'text-[25px] font-extrabold tracking-tight'
+      }`}
+    >
+      {Array.from(value).map((ch, idx) =>
+        ch === ':' ? (
+          <span key={`sep-${idx}`} className="opacity-70 px-[1px]">
+            :
+          </span>
+        ) : (
+          <span key={idx} className="relative inline-flex h-[1.08em] w-[0.64em] items-center justify-center overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span
+                key={`${idx}-${ch}`}
+                initial={{ y: '55%', opacity: 0 }}
+                animate={{ y: '0%', opacity: 1 }}
+                exit={{ y: '-55%', opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="absolute inset-0 flex items-center justify-center"
+              >
+                {ch}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        )
+      )}
+    </span>
   );
 }
 
