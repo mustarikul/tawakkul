@@ -13,7 +13,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -286,11 +285,6 @@ private fun TawakkulExpressiveApp() {
     var latestRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
     var downloadedApkFile by remember { mutableStateOf<File?>(null) }
     var pendingPreviewNotification by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var driveConnected by remember { mutableStateOf(GoogleDriveBackup.getCachedToken() != null) }
-    var driveBusy by remember { mutableStateOf(false) }
-    var driveNeedsReauth by remember { mutableStateOf(false) }
-    var driveError by remember { mutableStateOf<String?>(null) }
-    var driveMeta by remember { mutableStateOf<DriveBackupMeta?>(null) }
 
     val prayerLog = remember {
         mutableStateMapOf<String, PrayerStatus>().apply {
@@ -453,76 +447,6 @@ private fun TawakkulExpressiveApp() {
                     TawakkulHaptics.reject(view)
                     backupMessage = if (langBn) "ফাইল পড়া যায়নি" else "Couldn't read backup file"
                 }
-        }
-    }
-
-    val refreshDriveMeta: (String) -> Unit = { token ->
-        scope.launch {
-            driveBusy = true
-            driveError = null
-            GoogleDriveBackup.getBackupMeta(token)
-                .onSuccess { meta ->
-                    driveMeta = meta
-                    driveNeedsReauth = false
-                }
-                .onFailure { err ->
-                    if (err is DriveApiException && err.code == 401) {
-                        GoogleDriveBackup.clearToken()
-                        driveConnected = false
-                        driveNeedsReauth = true
-                        driveError = if (langBn) "সেশনের মেয়াদ শেষ হয়েছে — আবার সংযুক্ত করুন।" else "Session expired — please reconnect Google Drive."
-                    } else {
-                        driveError = err.message ?: "Could not check Google Drive."
-                    }
-                    TawakkulHaptics.reject(view)
-                }
-            driveBusy = false
-        }
-    }
-
-    val driveAuthLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-        when (val outcome = GoogleDriveBackup.handleAuthorizationResult(context, result.data)) {
-            is DriveAuthOutcome.Authorized -> {
-                driveConnected = true
-                driveNeedsReauth = false
-                driveError = null
-                TawakkulHaptics.confirm(view)
-                refreshDriveMeta(outcome.accessToken)
-            }
-            is DriveAuthOutcome.Failed -> {
-                driveBusy = false
-                driveError = outcome.message
-                TawakkulHaptics.reject(view)
-            }
-            is DriveAuthOutcome.ResolutionRequired -> {
-                driveBusy = false
-            }
-        }
-    }
-
-    val startDriveSignIn: () -> Unit = {
-        driveBusy = true
-        driveError = null
-        GoogleDriveBackup.requestAuthorization(context) { outcome ->
-            when (outcome) {
-                is DriveAuthOutcome.Authorized -> {
-                    driveConnected = true
-                    driveNeedsReauth = false
-                    TawakkulHaptics.confirm(view)
-                    refreshDriveMeta(outcome.accessToken)
-                }
-                is DriveAuthOutcome.ResolutionRequired -> {
-                    val req = IntentSenderRequest.Builder(outcome.pendingIntent.intentSender).build()
-                    driveAuthLauncher.launch(req)
-                }
-                is DriveAuthOutcome.Failed -> {
-                    driveBusy = false
-                    driveError = outcome.message
-                    TawakkulHaptics.reject(view)
-                }
-            }
         }
     }
 
@@ -889,138 +813,6 @@ private fun TawakkulExpressiveApp() {
                                 },
                                 onRestoreBackup = {
                                     importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                                },
-                                driveConnected = driveConnected,
-                                driveBusy = driveBusy,
-                                driveNeedsReauth = driveNeedsReauth,
-                                driveError = driveError,
-                                driveMeta = driveMeta,
-                                onDriveSignIn = startDriveSignIn,
-                                onDriveDisconnect = {
-                                    GoogleDriveBackup.clearToken()
-                                    driveConnected = false
-                                    driveNeedsReauth = false
-                                    driveMeta = null
-                                    driveError = null
-                                    backupMessage = if (langBn) "গুগল ড্রাইভ বিচ্ছিন্ন হয়েছে" else "Google Drive disconnected"
-                                },
-                                onDriveRefresh = {
-                                    val token = GoogleDriveBackup.getCachedToken()
-                                    if (token.isNullOrBlank()) {
-                                        driveNeedsReauth = true
-                                    } else {
-                                        refreshDriveMeta(token)
-                                    }
-                                },
-                                onDriveBackup = {
-                                    val token = GoogleDriveBackup.getCachedToken()
-                                    if (token.isNullOrBlank()) {
-                                        driveNeedsReauth = true
-                                        return@ExpressiveSettingsScreen
-                                    }
-                                    scope.launch {
-                                        driveBusy = true
-                                        driveError = null
-                                        val payload = TawakkulBackup.buildSnapshotJson(prefs).toString()
-                                        GoogleDriveBackup.uploadBackup(token, payload, driveMeta?.id)
-                                            .onSuccess { updated ->
-                                                driveMeta = updated
-                                                TawakkulHaptics.confirm(view)
-                                                backupMessage = if (langBn) "গুগল ড্রাইভে ব্যাকআপ সম্পন্ন" else "Backed up to Google Drive app data"
-                                            }
-                                            .onFailure { err ->
-                                                if (err is DriveApiException && err.code == 401) {
-                                                    GoogleDriveBackup.clearToken()
-                                                    driveConnected = false
-                                                    driveNeedsReauth = true
-                                                }
-                                                driveError = err.message ?: "Google Drive backup failed."
-                                                TawakkulHaptics.reject(view)
-                                            }
-                                        driveBusy = false
-                                    }
-                                },
-                                onDriveRestore = {
-                                    val token = GoogleDriveBackup.getCachedToken()
-                                    val fileId = driveMeta?.id
-                                    if (token.isNullOrBlank()) {
-                                        driveNeedsReauth = true
-                                        return@ExpressiveSettingsScreen
-                                    }
-                                    if (fileId.isNullOrBlank()) return@ExpressiveSettingsScreen
-                                    scope.launch {
-                                        driveBusy = true
-                                        driveError = null
-                                        GoogleDriveBackup.downloadBackup(token, fileId)
-                                            .onSuccess { json ->
-                                                val count = TawakkulBackup.applySnapshot(prefs, json, overwriteExisting = true)
-                                                TawakkulBackup.saveSnapshot(context, prefs)
-                                                reloadLogsFromPrefs()
-                                                themeMode = runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", themeMode.name) ?: themeMode.name) }.getOrDefault(themeMode)
-                                                colorSource = runCatching { ColorSource.valueOf(prefs.getString("color_source", colorSource.name) ?: colorSource.name) }.getOrDefault(colorSource)
-                                                customPalette = runCatching { CustomPalette.valueOf(prefs.getString("custom_palette", customPalette.name) ?: customPalette.name) }.getOrDefault(customPalette)
-                                                langBn = prefs.getBoolean("lang_bn", langBn)
-                                                fontScale = prefs.getFloat("font_scale", fontScale)
-                                                calcMethod = runCatching { CalcMethod.valueOf(prefs.getString("calc_method", calcMethod.name) ?: calcMethod.name) }.getOrDefault(calcMethod)
-                                                madhab = runCatching { Madhab.valueOf(prefs.getString("madhab", madhab.name) ?: madhab.name) }.getOrDefault(madhab)
-                                                cityName = prefs.getString("city_name", cityName) ?: cityName
-                                                lat = prefs.getFloat("lat", lat.toFloat()).toDouble()
-                                                lng = prefs.getFloat("lng", lng.toFloat()).toDouble()
-                                                isGpsActive = prefs.getString("location_mode", "manual") == "gps" || cityName == "Current GPS"
-                                                gpsCoordsText = if (isGpsActive) formatCoords(lat, lng) else null
-                                                reminderEnabled = prefs.getBoolean(WaqtReminderService.PREF_REMINDER_ENABLED, reminderEnabled)
-                                                reminderMinutes = prefs.getInt("rem_min", reminderMinutes)
-                                                alertMode = prefs.getString("alert_mode", alertMode) ?: alertMode
-                                                notificationTone = prefs.getString("notif_tone", notificationTone) ?: notificationTone
-                                                ReminderScheduler.sync(context)
-                                                syncWidgets(context)
-                                                TawakkulHaptics.confirm(view)
-                                                backupMessage = if (langBn) {
-                                                    "${PrayerEngine.bnDigits(count.toString())}টি এন্ট্রি রিস্টোর হয়েছে"
-                                                } else {
-                                                    "Restored $count prayer records from Drive"
-                                                }
-                                            }
-                                            .onFailure { err ->
-                                                if (err is DriveApiException && err.code == 401) {
-                                                    GoogleDriveBackup.clearToken()
-                                                    driveConnected = false
-                                                    driveNeedsReauth = true
-                                                }
-                                                driveError = err.message ?: "Google Drive restore failed."
-                                                TawakkulHaptics.reject(view)
-                                            }
-                                        driveBusy = false
-                                    }
-                                },
-                                onDriveDelete = {
-                                    val token = GoogleDriveBackup.getCachedToken()
-                                    val fileId = driveMeta?.id
-                                    if (token.isNullOrBlank()) {
-                                        driveNeedsReauth = true
-                                        return@ExpressiveSettingsScreen
-                                    }
-                                    if (fileId.isNullOrBlank()) return@ExpressiveSettingsScreen
-                                    scope.launch {
-                                        driveBusy = true
-                                        driveError = null
-                                        GoogleDriveBackup.deleteBackup(token, fileId)
-                                            .onSuccess {
-                                                driveMeta = null
-                                                TawakkulHaptics.confirm(view)
-                                                backupMessage = if (langBn) "গুগল ড্রাইভ ব্যাকআপ মুছে ফেলা হয়েছে" else "Google Drive backup deleted"
-                                            }
-                                            .onFailure { err ->
-                                                if (err is DriveApiException && err.code == 401) {
-                                                    GoogleDriveBackup.clearToken()
-                                                    driveConnected = false
-                                                    driveNeedsReauth = true
-                                                }
-                                                driveError = err.message ?: "Could not delete Drive backup."
-                                                TawakkulHaptics.reject(view)
-                                            }
-                                        driveBusy = false
-                                    }
                                 }
                             )
                         }

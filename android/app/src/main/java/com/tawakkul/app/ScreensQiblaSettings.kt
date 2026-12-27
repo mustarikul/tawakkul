@@ -46,20 +46,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -73,7 +68,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -501,24 +495,12 @@ fun ExpressiveSettingsScreen(
     onInstallUpdate: () -> Unit,
     backupMessage: String?,
     onExportBackup: () -> Unit,
-    onRestoreBackup: () -> Unit,
-    driveConnected: Boolean,
-    driveBusy: Boolean,
-    driveNeedsReauth: Boolean,
-    driveError: String?,
-    driveMeta: DriveBackupMeta?,
-    onDriveSignIn: () -> Unit,
-    onDriveDisconnect: () -> Unit,
-    onDriveRefresh: () -> Unit,
-    onDriveBackup: () -> Unit,
-    onDriveRestore: () -> Unit,
-    onDriveDelete: () -> Unit
+    onRestoreBackup: () -> Unit
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
     var cityQuery by remember { mutableStateOf("") }
     var methodMenuOpen by remember { mutableStateOf(false) }
-    var driveConfirmAction by remember { mutableStateOf<String?>(null) }
 
     val filteredCities = remember(cityQuery) {
         if (cityQuery.isBlank()) PrayerEngine.cityPresets
@@ -1085,9 +1067,9 @@ fun ExpressiveSettingsScreen(
                                     Text(
                                         text = updateNotes,
                                         style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 3,
+                                        maxLines = 8,
                                         overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                     )
                                 }
                             }
@@ -1253,23 +1235,12 @@ fun ExpressiveSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (driveConnected) Icons.Rounded.Cloud else Icons.Rounded.CloudOff,
-                            contentDescription = null,
-                            tint = if (driveConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (langBn) "গুগল ড্রাইভ ব্যাকআপ" else "Google Drive Backup",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = if (langBn) "ডেটা ও ব্যাকআপ" else "Data & Backup",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
@@ -1278,239 +1249,9 @@ fun ExpressiveSettingsScreen(
                     )
                 }
                 Text(
-                    text = if (langBn) "হোয়াটসঅ্যাপের মতো আপনার গুগল ড্রাইভের গোপন অ্যাপ ডেটা ফোল্ডারে শুধু তাওয়াক্কুলের ব্যাকআপ সংরক্ষিত থাকে। অ্যান্ড্রয়েড অটো ব্যাকআপও চালু আছে।"
-                    else "Saves only Tawakkul backups in your Google Drive app data folder (hidden from regular Drive files, like WhatsApp). Android Auto Backup is also active.",
+                    text = if (langBn) "আপনার নামাজের হিসাব স্বয়ংক্রিয়ভাবে সংরক্ষিত থাকে এবং অ্যাপ আপডেটে বা ক্র্যাশে হারায় না। অ্যান্ড্রয়েড অটো ব্যাকআপও সক্রিয় আছে।"
+                    else "Your prayer logs auto-save on device and stay intact across app updates and Android Auto Backup.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!driveConnected || driveNeedsReauth) {
-                        Text(
-                            text = if (driveNeedsReauth) {
-                                if (langBn) "সেশনের মেয়াদ শেষ হয়েছে — আবার গুগল ড্রাইভ সংযুক্ত করুন।"
-                                else "Session expired — reconnect your Google Account to sync backups."
-                            } else {
-                                if (langBn) "ক্লাউডে ব্যাকআপ নিতে ও রিস্টোর করতে আপনার গুগল অ্যাকাউন্ট সংযুক্ত করুন।"
-                                else "Connect your Google Account to back up and restore privately in Drive app data."
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        driveError?.let { err ->
-                            Text(
-                                text = err,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .noRippleClickable {
-                                    if (!driveBusy) {
-                                        TawakkulHaptics.press(view)
-                                        onDriveSignIn()
-                                    }
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Rounded.Cloud,
-                                null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (driveBusy) {
-                                    if (langBn) "সংযুক্ত হচ্ছে…" else "Connecting…"
-                                } else if (driveNeedsReauth) {
-                                    if (langBn) "আবার সংযুক্ত করুন" else "Reconnect Google"
-                                } else {
-                                    if (langBn) "গুগল দিয়ে সংযুক্ত করুন" else "Sign in with Google"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (langBn) "গুগল অ্যাকাউন্ট সংযুক্ত" else "Google Account connected",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = when {
-                                        driveBusy -> if (langBn) "সিঙ্ক হচ্ছে…" else "Syncing with Google Drive…"
-                                        driveMeta != null -> {
-                                            val sz = GoogleDriveBackup.formatBytesCompact(driveMeta.sizeBytes)
-                                            val ts = driveMeta.modifiedTime.take(16).replace('T', ' ')
-                                            if (langBn) "সর্বশেষ: $ts · $sz" else "Last: $ts · $sz"
-                                        }
-                                        else -> if (langBn) "গুগল ড্রাইভে এখনও কোনো ব্যাকআপ নেই।" else "No backup in Google Drive yet."
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        .noRippleClickable {
-                                            if (!driveBusy) {
-                                                TawakkulHaptics.tick(view)
-                                                onDriveRefresh()
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        .noRippleClickable {
-                                            if (!driveBusy) {
-                                                TawakkulHaptics.tick(view)
-                                                onDriveDisconnect()
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Logout, contentDescription = "Disconnect", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                            }
-                        }
-
-                        driveError?.let { err ->
-                            Text(
-                                text = err,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .noRippleClickable {
-                                        if (!driveBusy) {
-                                            TawakkulHaptics.press(view)
-                                            if (driveMeta != null) {
-                                                driveConfirmAction = "overwrite"
-                                            } else {
-                                                onDriveBackup()
-                                            }
-                                        }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Rounded.Cloud, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = if (langBn) "ব্যাকআপ নিন" else "Back up",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(38.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (driveMeta != null) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f)
-                                    )
-                                    .noRippleClickable {
-                                        if (!driveBusy && driveMeta != null) {
-                                            TawakkulHaptics.press(view)
-                                            driveConfirmAction = "restore"
-                                        }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Download,
-                                    null,
-                                    tint = if (driveMeta != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = if (langBn) "রিস্টোর" else "Restore",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (driveMeta != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    maxLines = 1
-                                )
-                            }
-                            if (driveMeta != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.errorContainer)
-                                        .noRippleClickable {
-                                            if (!driveBusy) {
-                                                TawakkulHaptics.press(view)
-                                                driveConfirmAction = "delete"
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete backup", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = if (langBn) "লোকাল ব্যাকআপ ফাইল" else "LOCAL BACKUP FILE",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(
@@ -1520,7 +1261,7 @@ fun ExpressiveSettingsScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .height(40.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .noRippleClickable {
@@ -1538,7 +1279,7 @@ fun ExpressiveSettingsScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (langBn) "ফাইল এক্সপোর্ট" else "Export file",
+                            text = if (langBn) "এক্সপোর্ট" else "Export",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1547,7 +1288,7 @@ fun ExpressiveSettingsScreen(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(38.dp)
+                            .height(40.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .noRippleClickable {
@@ -1565,7 +1306,7 @@ fun ExpressiveSettingsScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (langBn) "ফাইল ইমপোর্ট" else "Import file",
+                            text = if (langBn) "ইমপোর্ট" else "Import",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1581,52 +1322,6 @@ fun ExpressiveSettingsScreen(
                     )
                 }
             }
-        }
-
-        driveConfirmAction?.let { action ->
-            val title = when (action) {
-                "overwrite" -> if (langBn) "পুরনো ব্যাকআপ প্রতিস্থাপন করবেন?" else "Replace Google Drive backup?"
-                "restore" -> if (langBn) "গুগল ড্রাইভ থেকে রিস্টোর করবেন?" else "Restore from Google Drive?"
-                else -> if (langBn) "গুগল ড্রাইভ ব্যাকআপ মুছবেন?" else "Delete Google Drive backup?"
-            }
-            val body = when (action) {
-                "overwrite" -> if (langBn) "এতে গুগল ড্রাইভের অ্যাপ ডেটা ফোল্ডারে থাকা tawakkul_backup_v1.json বর্তমান তথ্য দিয়ে প্রতিস্থাপিত হবে।" else "This will overwrite your existing tawakkul_backup_v1.json in Google Drive app data with your current records."
-                "restore" -> if (langBn) "গুগল ড্রাইভের অ্যাপ ডেটা ফোল্ডারের ব্যাকআপ দিয়ে বর্তমান লোকাল নামাজের হিসাব আপডেট হবে।" else "This will merge and replace local prayer records with the backup saved in your Google Drive app data folder."
-                else -> if (langBn) "এতে গুগল ড্রাইভের অ্যাপ ডেটা ফোল্ডার থেকে tawakkul_backup_v1.json স্থায়ীভাবে মুছে যাবে। লোকাল ডেটা ঠিক থাকবে।" else "This permanently deletes tawakkul_backup_v1.json from your Google Drive app data folder. Local records stay untouched."
-            }
-            val confirmLabel = when (action) {
-                "overwrite" -> if (langBn) "ব্যাকআপ নিন" else "Back up"
-                "restore" -> if (langBn) "রিস্টোর" else "Restore"
-                else -> if (langBn) "মুছে ফেলুন" else "Delete"
-            }
-            AlertDialog(
-                onDismissRequest = { driveConfirmAction = null },
-                title = { Text(title, fontWeight = FontWeight.ExtraBold) },
-                text = { Text(body, style = MaterialTheme.typography.bodySmall) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            driveConfirmAction = null
-                            when (action) {
-                                "overwrite" -> onDriveBackup()
-                                "restore" -> onDriveRestore()
-                                "delete" -> onDriveDelete()
-                            }
-                        }
-                    ) {
-                        Text(
-                            text = confirmLabel,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (action == "delete") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { driveConfirmAction = null }) {
-                        Text(if (langBn) "বাতিল" else "Cancel")
-                    }
-                }
-            )
         }
     }
 }

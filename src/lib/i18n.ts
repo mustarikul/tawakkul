@@ -127,25 +127,6 @@ export interface TranslationPack {
     backupNote: string;
     exportBackup: string;
     restoreBackup: string;
-    driveBackupTitle: string;
-    driveBackupDesc: string;
-    driveSignIn: string;
-    driveDisconnect: string;
-    driveBackupNow: string;
-    driveRestore: string;
-    driveDelete: string;
-    driveRefresh: string;
-    driveNoBackup: string;
-    driveLastBackup: string;
-    driveLocalFiles: string;
-    driveReconnect: string;
-    driveCancel: string;
-    driveConfirmOverwriteTitle: string;
-    driveConfirmOverwriteBody: string;
-    driveConfirmRestoreTitle: string;
-    driveConfirmRestoreBody: string;
-    driveConfirmDeleteTitle: string;
-    driveConfirmDeleteBody: string;
   };
   days: string[];
   months: string[];
@@ -289,28 +270,9 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       githubRepo: 'Repository',
       releasePipeline: 'Release Pipeline',
       dataBackup: 'Data & Backup',
-      backupNote: 'Saves only Tawakkul backup data in your Google Drive app data folder (hidden from regular Drive files, like WhatsApp).',
-      exportBackup: 'Export file',
-      restoreBackup: 'Import file',
-      driveBackupTitle: 'Google Drive Backup',
-      driveBackupDesc: 'Connect your Google Account to save and restore prayer records privately in Google Drive app data.',
-      driveSignIn: 'Sign in with Google',
-      driveDisconnect: 'Disconnect',
-      driveBackupNow: 'Back up now',
-      driveRestore: 'Restore',
-      driveDelete: 'Delete',
-      driveRefresh: 'Refresh',
-      driveNoBackup: 'No backup found in Google Drive yet.',
-      driveLastBackup: 'Last backup',
-      driveLocalFiles: 'Local backup file',
-      driveReconnect: 'Reconnect Google',
-      driveCancel: 'Cancel',
-      driveConfirmOverwriteTitle: 'Replace Google Drive backup?',
-      driveConfirmOverwriteBody: 'This will overwrite your existing tawakkul_backup_v1.json in Google Drive app data with your current records.',
-      driveConfirmRestoreTitle: 'Restore from Google Drive?',
-      driveConfirmRestoreBody: 'This will merge and replace local prayer records with the backup saved in your Google Drive app data folder.',
-      driveConfirmDeleteTitle: 'Delete Google Drive backup?',
-      driveConfirmDeleteBody: 'This permanently deletes tawakkul_backup_v1.json from your Google Drive app data folder. Local records stay untouched.',
+      backupNote: 'Records auto-save on device and stay intact across updates. Export a JSON file anytime to move devices.',
+      exportBackup: 'Export backup',
+      restoreBackup: 'Restore backup',
     },
     days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
     months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
@@ -452,28 +414,9 @@ export const TRANSLATIONS: Record<LanguageId, TranslationPack> = {
       githubRepo: 'রিপোজিটরি',
       releasePipeline: 'রিলিজ পাইপলাইন',
       dataBackup: 'ডেটা ও ব্যাকআপ',
-      backupNote: 'হোয়াটসঅ্যাপের মতো আপনার গুগল ড্রাইভের গোপন অ্যাপ ডেটা ফোল্ডারে শুধু তাওয়াক্কুলের ব্যাকআপ সংরক্ষিত থাকে।',
-      exportBackup: 'ফাইল এক্সপোর্ট',
-      restoreBackup: 'ফাইল ইমপোর্ট',
-      driveBackupTitle: 'গুগল ড্রাইভ ব্যাকআপ',
-      driveBackupDesc: 'গুগল অ্যাকাউন্ট সংযুক্ত করে ড্রাইভের গোপন অ্যাপ ডেটা ফোল্ডারে নামাজের হিসাব সংরক্ষণ ও রিস্টোর করুন।',
-      driveSignIn: 'গুগল দিয়ে সাইন ইন করুন',
-      driveDisconnect: 'বিচ্ছিন্ন করুন',
-      driveBackupNow: 'ব্যাকআপ নিন',
-      driveRestore: 'রিস্টোর',
-      driveDelete: 'মুছে ফেলুন',
-      driveRefresh: 'রিফ্রেশ',
-      driveNoBackup: 'গুগল ড্রাইভে এখনও কোনো ব্যাকআপ নেই।',
-      driveLastBackup: 'সর্বশেষ ব্যাকআপ',
-      driveLocalFiles: 'লোকাল ব্যাকআপ ফাইল',
-      driveReconnect: 'আবার সংযুক্ত করুন',
-      driveCancel: 'বাতিল',
-      driveConfirmOverwriteTitle: 'পুরনো ব্যাকআপ প্রতিস্থাপন করবেন?',
-      driveConfirmOverwriteBody: 'এতে আপনার গুগল ড্রাইভের অ্যাপ ডেটা ফোল্ডারে থাকা tawakkul_backup_v1.json বর্তমান তথ্য দিয়ে প্রতিস্থাপিত হবে।',
-      driveConfirmRestoreTitle: 'গুগল ড্রাইভ থেকে রিস্টোর করবেন?',
-      driveConfirmRestoreBody: 'গুগল ড্রাইভের অ্যাপ ডেটা ফোল্ডারের ব্যাকআপ দিয়ে বর্তমান লোকাল নামাজের হিসাব আপডেট হবে।',
-      driveConfirmDeleteTitle: 'গুগল ড্রাইভ ব্যাকআপ মুছবেন?',
-      driveConfirmDeleteBody: 'এতে গুগল ড্রাইভের অ্যাপ ডেটা ফোল্ডার থেকে tawakkul_backup_v1.json স্থায়ীভাবে মুছে যাবে। লোকাল ডেটা ঠিক থাকবে।',
+      backupNote: 'নামাজের হিসাব ডিভাইসে স্বয়ংক্রিয়ভাবে সংরক্ষিত থাকে এবং আপডেটে হারায় না। অন্য ফোনে নিতে JSON ব্যাকআপ এক্সপোর্ট করুন।',
+      exportBackup: 'ব্যাকআপ এক্সপোর্ট',
+      restoreBackup: 'ব্যাকআপ রিস্টোর',
     },
     days: ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'],
     months: ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'],

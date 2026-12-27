@@ -114,12 +114,31 @@ jobs:
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           "$BUILD_TOOLS/apksigner" verify --verbose "${{ env.apk_path }}"
 
+      - name: Prepare release notes
+        run: |
+          mkdir -p release_assets
+          NOTES_FILE="release_assets/RELEASE_NOTES.md"
+          if [ -s "RELEASE_NOTES.md" ]; then
+            cp RELEASE_NOTES.md "$NOTES_FILE"
+          else
+            echo "## What's New" > "$NOTES_FILE"
+            echo "" >> "$NOTES_FILE"
+            PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+            if [ -n "$PREV_TAG" ]; then
+              git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s" >> "$NOTES_FILE"
+            else
+              git log -n 10 --no-merges --pretty=format:"- %s" >> "$NOTES_FILE"
+            fi
+            echo "" >> "$NOTES_FILE"
+          fi
+
       - name: Publish incremental GitHub Release with APK & source code
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Tawakkul ${{ steps.version.outputs.tag }}
-          generate_release_notes: true
+          body_path: release_assets/RELEASE_NOTES.md
+          generate_release_notes: false
           files: |
             ${{ env.apk_path }}
             ${{ env.src_path }}
