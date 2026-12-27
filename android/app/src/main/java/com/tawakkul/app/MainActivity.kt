@@ -944,13 +944,14 @@ private fun ExpressiveTodayScreen(
         prayerLog["${schedule.dateKey}_${w.name}"] == PrayerStatus.IN_TIME
     }
     val celebrateScale = remember { Animatable(1f) }
+    val celebrateSpring = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     var wasAllFive by remember { mutableStateOf(allFiveInTime) }
     LaunchedEffect(allFiveInTime) {
         if (allFiveInTime && !wasAllFive) {
             TawakkulHaptics.confirm(view)
             celebrateScale.snapTo(0.92f)
             celebrateScale.animateTo(1.12f, animationSpec = tween(180))
-            celebrateScale.animateTo(1f, animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+            celebrateScale.animateTo(1f, animationSpec = celebrateSpring)
         }
         wasAllFive = allFiveInTime
     }
