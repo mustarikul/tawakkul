@@ -65,12 +65,43 @@ object TawakkulBackup {
             if (prefs.contains(key)) settingsObj.put(key, prefs.getFloat(key, 0f).toDouble())
         }
 
+        val webLogObj = JSONObject()
+        logsObj.keys().forEach { entryKey ->
+            val sep = entryKey.lastIndexOf('_')
+            if (sep > 0) {
+                val dateKey = entryKey.substring(0, sep)
+                val waqtLower = entryKey.substring(sep + 1).lowercase()
+                val rawStatus = logsObj.optString(entryKey, "")
+                val webStatus = when (rawStatus) {
+                    "In Time" -> "in_time"
+                    "Qaza" -> "qaza"
+                    "Missed" -> "missed"
+                    else -> ""
+                }
+                if (webStatus.isNotEmpty()) {
+                    val dayObj = webLogObj.optJSONObject(dateKey) ?: JSONObject().also { webLogObj.put(dateKey, it) }
+                    dayObj.put(waqtLower, webStatus)
+                }
+            }
+        }
+        for (i in 0 until clearedArr.length()) {
+            val entryKey = clearedArr.optString(i, "")
+            val sep = entryKey.lastIndexOf('_')
+            if (sep > 0) {
+                val dateKey = entryKey.substring(0, sep)
+                val waqtLower = entryKey.substring(sep + 1).lowercase()
+                val dayObj = webLogObj.optJSONObject(dateKey) ?: JSONObject().also { webLogObj.put(dateKey, it) }
+                dayObj.put(waqtLower, "blank")
+            }
+        }
+
         return JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
             put("updatedAtMs", System.currentTimeMillis())
             put("trackingStartDate", prefs.getString(KEY_TRACKING_START, "") ?: "")
             put("logs", logsObj)
             put("cleared", clearedArr)
+            put("log", webLogObj)
             put("settings", settingsObj)
         }
     }
@@ -124,6 +155,7 @@ object TawakkulBackup {
         overwriteExisting: Boolean = false
     ): Int {
         var restoredEntries = 0
+        val countedKeys = mutableSetOf<String>()
         val editor = prefs.edit()
 
         val startDate = json.optString("trackingStartDate", "")
@@ -140,7 +172,7 @@ object TawakkulBackup {
                 val statusStr = logsObj.optString(entryKey, "")
                 if (statusStr.isNotBlank() && (overwriteExisting || !prefs.contains(prefKey))) {
                     editor.putString(prefKey, statusStr)
-                    restoredEntries++
+                    if (countedKeys.add(prefKey)) restoredEntries++
                 }
             }
         }
@@ -152,7 +184,34 @@ object TawakkulBackup {
                 val prefKey = "log_$entryKey"
                 if (entryKey.isNotBlank() && (overwriteExisting || !prefs.contains(prefKey))) {
                     editor.putString(prefKey, BLANK_SENTINEL)
-                    restoredEntries++
+                    if (countedKeys.add(prefKey)) restoredEntries++
+                }
+            }
+        }
+
+        // Also accept web-native nested `log: { "YYYY-MM-DD": { "fajr": "in_time" | "blank" } }`
+        val webLogObj = json.optJSONObject("log")
+        if (webLogObj != null) {
+            val dateKeys = webLogObj.keys()
+            while (dateKeys.hasNext()) {
+                val dateKey = dateKeys.next()
+                val dayObj = webLogObj.optJSONObject(dateKey) ?: continue
+                val waqts = dayObj.keys()
+                while (waqts.hasNext()) {
+                    val waqt = waqts.next()
+                    val statusRaw = dayObj.optString(waqt, "")
+                    val mapped = when (statusRaw.lowercase()) {
+                        "in_time" -> "In Time"
+                        "qaza" -> "Qaza"
+                        "missed" -> "Missed"
+                        "blank" -> BLANK_SENTINEL
+                        else -> ""
+                    }
+                    val prefKey = "log_${dateKey}_${waqt.uppercase()}"
+                    if (mapped.isNotEmpty() && (overwriteExisting || (!prefs.contains(prefKey) && prefKey !in countedKeys))) {
+                        editor.putString(prefKey, mapped)
+                        if (countedKeys.add(prefKey)) restoredEntries++
+                    }
                 }
             }
         }

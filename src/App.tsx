@@ -8,6 +8,24 @@ import { PhoneToday } from './components/PhoneToday';
 import { PhoneTracker } from './components/PhoneTracker';
 import { WidgetShowcase } from './components/WidgetShowcase';
 import { haptics, playNotificationPreview } from './lib/audio';
+import {
+  clearAccessToken,
+  getAccessToken,
+  googleSignIn,
+  initAuth,
+  logout,
+} from './lib/googleAuth';
+import {
+  DriveApiError,
+  buildUnifiedBackupPayload,
+  countLogRecords,
+  deleteDriveBackup,
+  downloadDriveBackup,
+  getDriveBackupMeta,
+  parseUnifiedBackupPayload,
+  uploadDriveBackup,
+  type DriveBackupMeta,
+} from './lib/googleDriveBackup';
 import { TRANSLATIONS } from './lib/i18n';
 import {
   CITY_PRESETS,
@@ -120,6 +138,13 @@ export default function App() {
   );
   const [toast, setToast] = useState<string | null>(null);
   const [notifBanner, setNotifBanner] = useState<{ title: string; body: string } | null>(null);
+  const [driveUserEmail, setDriveUserEmail] = useState<string | null>(null);
+  const [driveAuthLoading, setDriveAuthLoading] = useState(true);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveNeedsReauth, setDriveNeedsReauth] = useState(false);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveMeta, setDriveMeta] = useState<DriveBackupMeta | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setLiveNow(new Date()), 1000);
@@ -277,15 +302,191 @@ export default function App() {
     [notify, settings.language, baseSchedule, effectiveNow, t]
   );
 
+  const handleDriveError = useCallback(
+    (err: unknown, fallback: string) => {
+      haptics.reject();
+      if (err instanceof DriveApiError && err.status === 401) {
+        clearAccessToken();
+        setDriveNeedsReauth(true);
+        setDriveError(
+          settings.language === 'bn'
+            ? 'সেশনের মেয়াদ শেষ হয়েছে — আবার সাইন ইন করুন।'
+            : 'Session expired — please reconnect Google Drive.'
+        );
+        return;
+      }
+      setDriveError(err instanceof Error ? err.message : fallback);
+    },
+    [settings.language]
+  );
+
+  const loadDriveMeta = useCallback(
+    async (accessToken: string) => {
+      setDriveBusy(true);
+      setDriveError(null);
+      try {
+        const meta = await getDriveBackupMeta(accessToken);
+        setDriveMeta(meta);
+        setDriveNeedsReauth(false);
+      } catch (err) {
+        handleDriveError(err, 'Could not check Google Drive backups.');
+      } finally {
+        setDriveBusy(false);
+      }
+    },
+    [handleDriveError]
+  );
+
+  useEffect(() => {
+    const unsubscribe = initAuth(
+      (signedInUser, accessToken) => {
+        setDriveUserEmail(signedInUser.email || signedInUser.displayName || 'Google Account');
+        setDriveConnected(true);
+        setDriveNeedsReauth(false);
+        setDriveAuthLoading(false);
+        void loadDriveMeta(accessToken);
+      },
+      () => {
+        setDriveUserEmail(null);
+        setDriveConnected(false);
+        setDriveMeta(null);
+        setDriveAuthLoading(false);
+      }
+    );
+    return unsubscribe;
+  }, [loadDriveMeta]);
+
+  const handleDriveSignIn = useCallback(async () => {
+    setDriveBusy(true);
+    setDriveError(null);
+    try {
+      const result = await googleSignIn();
+      if (result) {
+        setDriveUserEmail(result.user.email || result.user.displayName || 'Google Account');
+        setDriveConnected(true);
+        setDriveNeedsReauth(false);
+        haptics.confirm();
+        await loadDriveMeta(result.accessToken);
+      }
+    } catch (err) {
+      haptics.reject();
+      setDriveError(
+        err instanceof Error
+          ? err.message
+          : 'Sign-in was cancelled or blocked. Please allow pop-ups and try again.'
+      );
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [loadDriveMeta]);
+
+  const handleDriveSignOut = useCallback(async () => {
+    await logout();
+    setDriveUserEmail(null);
+    setDriveConnected(false);
+    setDriveNeedsReauth(false);
+    setDriveMeta(null);
+    setDriveError(null);
+    notify(settings.language === 'bn' ? 'গুগল ড্রাইভ বিচ্ছিন্ন হয়েছে' : 'Google Drive disconnected');
+  }, [notify, settings.language]);
+
+  const handleDriveRefresh = useCallback(async () => {
+    const token = await getAccessToken();
+    if (!token) {
+      setDriveNeedsReauth(true);
+      return;
+    }
+    await loadDriveMeta(token);
+  }, [loadDriveMeta]);
+
+  const handleDriveBackup = useCallback(async () => {
+    const token = await getAccessToken();
+    if (!token) {
+      setDriveNeedsReauth(true);
+      return;
+    }
+    setDriveBusy(true);
+    setDriveError(null);
+    try {
+      const payload = buildUnifiedBackupPayload(trackingStartDate, prayerLog, settings);
+      const updated = await uploadDriveBackup(token, payload, driveMeta?.id);
+      setDriveMeta(updated);
+      haptics.confirm();
+      notify(
+        settings.language === 'bn'
+          ? 'গুগল ড্রাইভে ব্যাকআপ সম্পন্ন হয়েছে'
+          : 'Backed up to Google Drive app data'
+      );
+    } catch (err) {
+      handleDriveError(err, 'Backup to Google Drive failed.');
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [trackingStartDate, prayerLog, settings, driveMeta, notify, handleDriveError]);
+
+  const handleDriveRestore = useCallback(async () => {
+    if (!driveMeta?.id) return;
+    const token = await getAccessToken();
+    if (!token) {
+      setDriveNeedsReauth(true);
+      return;
+    }
+    setDriveBusy(true);
+    setDriveError(null);
+    try {
+      const raw = await downloadDriveBackup(token, driveMeta.id);
+      const parsed = parseUnifiedBackupPayload(raw);
+      if (parsed.recordCount > 0 || Object.keys(parsed.log).length > 0) {
+        setPrayerLog((prev) => ({ ...prev, ...parsed.log }));
+      }
+      if (parsed.trackingStartDate) {
+        setTrackingStartDate(parsed.trackingStartDate);
+        localStorage.setItem(TRACKING_START_KEY, parsed.trackingStartDate);
+      }
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        setSettings((prev) => ({ ...prev, ...parsed.settings }));
+      }
+      haptics.confirm();
+      notify(
+        settings.language === 'bn'
+          ? `${formatNumber(parsed.recordCount, settings.language)}টি এন্ট্রি রিস্টোর হয়েছে`
+          : `Restored ${parsed.recordCount} prayer records`
+      );
+    } catch (err) {
+      handleDriveError(err, 'Restore from Google Drive failed.');
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [driveMeta, notify, settings.language, handleDriveError]);
+
+  const handleDriveDelete = useCallback(async () => {
+    if (!driveMeta?.id) return;
+    const token = await getAccessToken();
+    if (!token) {
+      setDriveNeedsReauth(true);
+      return;
+    }
+    setDriveBusy(true);
+    setDriveError(null);
+    try {
+      await deleteDriveBackup(token, driveMeta.id);
+      setDriveMeta(null);
+      haptics.confirm();
+      notify(
+        settings.language === 'bn'
+          ? 'গুগল ড্রাইভ ব্যাকআপ মুছে ফেলা হয়েছে'
+          : 'Google Drive backup deleted'
+      );
+    } catch (err) {
+      handleDriveError(err, 'Could not delete Google Drive backup.');
+    } finally {
+      setDriveBusy(false);
+    }
+  }, [driveMeta, notify, settings.language, handleDriveError]);
+
   const exportBackup = useCallback(() => {
     const payload = JSON.stringify(
-      {
-        schemaVersion: 1,
-        updatedAtMs: Date.now(),
-        trackingStartDate,
-        log: prayerLog,
-        settings,
-      },
+      buildUnifiedBackupPayload(trackingStartDate, prayerLog, settings),
       null,
       2
     );
@@ -305,13 +506,9 @@ export default function App() {
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result)) as {
-            trackingStartDate?: string;
-            log?: PrayerLog;
-            settings?: Partial<UserSettings>;
-          };
-          if (parsed.log && typeof parsed.log === 'object') {
-            setPrayerLog(parsed.log);
+          const parsed = parseUnifiedBackupPayload(JSON.parse(String(reader.result)));
+          if (Object.keys(parsed.log).length > 0) {
+            setPrayerLog((prev) => ({ ...prev, ...parsed.log }));
           }
           if (parsed.trackingStartDate) {
             setTrackingStartDate(parsed.trackingStartDate);
@@ -497,6 +694,20 @@ export default function App() {
                             onPreviewNotification={previewNotification}
                             onExportBackup={exportBackup}
                             onImportBackup={importBackup}
+                            driveUserEmail={driveUserEmail}
+                            driveConnected={driveConnected}
+                            driveAuthLoading={driveAuthLoading}
+                            driveBusy={driveBusy}
+                            driveNeedsReauth={driveNeedsReauth}
+                            driveError={driveError}
+                            driveMeta={driveMeta}
+                            localRecordCount={countLogRecords(prayerLog)}
+                            onDriveSignIn={() => void handleDriveSignIn()}
+                            onDriveSignOut={() => void handleDriveSignOut()}
+                            onDriveRefresh={() => void handleDriveRefresh()}
+                            onDriveBackup={() => void handleDriveBackup()}
+                            onDriveRestore={() => void handleDriveRestore()}
+                            onDriveDelete={() => void handleDriveDelete()}
                           />
                         ) : null}
                       </motion.div>
